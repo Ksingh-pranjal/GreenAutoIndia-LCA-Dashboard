@@ -1,0 +1,200 @@
+from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+from pathlib import Path
+from typing import Optional
+import openpyxl, json, re, shutil, uuid, datetime, csv
+
+ROOT = Path(__file__).parent
+DATA = ROOT / 'data'
+app = FastAPI(title='Belyy Prizrak LCA API', version='0.1.0')
+app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
+
+FILES = {
+ 'Copper': ('copper_LCA_master.xlsx', 'Emission_Factors'),
+ 'Graphite': ('graphite_LCA_master.xlsx', 'Environmental Impact'),
+ 'Lithium': ('Lithium_Material_LCI_Register.xlsx', 'Environmental Impacts'),
+ 'Plastic': ('plastic_LCA_master.xlsx', 'LCI_Dataset'),
+ 'Rubber': ('rubber_LCA_master.xlsx', '16_Emission_Factors'),
+}
+
+def val(x):
+    if x is None: return None
+    if isinstance(x, (int,float)): return x
+    return str(x).strip()
+
+def rows_from_sheet(path, sheet):
+    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+    if sheet not in wb.sheetnames: return []
+    ws=wb[sheet]; data=list(ws.iter_rows(values_only=True)); wb.close()
+    if not data: return []
+    # locate the first row with meaningful column labels
+    header_idx=0
+    for i,r in enumerate(data[:5]):
+        if sum(x is not None for x in r)>=3:
+            header_idx=i; break
+    headers=[str(x).strip() if x is not None else f'Column {j+1}' for j,x in enumerate(data[header_idx])]
+    out=[]
+    for r in data[header_idx+1:]:
+        if not any(x is not None for x in r): continue
+        out.append({headers[i]: val(r[i]) for i in range(min(len(headers),len(r))) if headers[i]})
+    return out
+
+def load_materials():
+    result=[]
+    for material,(filename,sheet) in FILES.items():
+        path=DATA/filename
+        if not path.exists(): continue
+        records=rows_from_sheet(path,sheet)
+        factor_options=[]
+        if material=='Copper':
+            for r in records:
+                unit=str(r.get('Unit',''))
+                v=r.get('Value')
+                if isinstance(v,(int,float)) and ('kg CO2' in unit or 'tCO2' in unit):
+                    factor_options.append({'name':r.get('Activity_or_Product','Emission factor'),'value':float(v),'unit':unit,'geography':r.get('Geography',''),'year':r.get('Reference_Year',''),'quality':r.get('Data_Quality_Classification',''),'boundary':r.get('System_Boundary','')})
+        elif material=='Graphite':
+            for r in records:
+                v=r.get('GWP100 (kg CO2e/kg)')
+                if isinstance(v,(int,float)):
+                    factor_options.append({'name':r.get('Pathway','Graphite pathway'),'value':float(v),'unit':'kg CO2e/kg','geography':'See source register','year':'Dataset reference','quality':'Pathway-specific','boundary':r.get('Functional Unit','')})
+        elif material=='Lithium':
+            for r in records:
+                if 'Global Warming' in str(r.get('Impact Category','')):
+                    v=r.get('Normalized Value (Low/Point)')
+                    if not isinstance(v,(int,float)): v=r.get('Original Value (Low/Point)')
+                    if isinstance(v,(int,float)):
+                        # t/t and kg/kg are numerically equivalent
+                        factor_options.append({'name':r.get('Product & Pathway','Lithium pathway'),'value':float(v),'unit':'kg CO2e/kg (numerically equivalent t/t)','geography':'See source register','year':'See source register','quality':'Source-reported range point/low','boundary':r.get('System Boundary','')})
+        elif material=='Plastic':
+            for r in records:
+                v=r.get('GWP')
+                if isinstance(v,(int,float)):
+                    factor_options.append({'name':f"{r.get('Polymer_Name','Polymer')} — {r.get('Country','')}",'value':float(v),'unit':'kg CO2e/kg (dataset unit as reported)','geography':r.get('Country',''),'year':'See source register','quality':'Dataset-specific','boundary':r.get('Functional_Unit','')})
+        elif material=='Rubber':
+            # use the scenario-specific LCA engine values where available
+            wb=openpyxl.load_workbook(path,data_only=True,read_only=True)
+            if '25_LCA_Calculation_Engine' in wb.sheetnames:
+                ws=wb['25_LCA_Calculation_Engine']; rr=list(ws.iter_rows(values_only=True)); headers=[str(x) if x is not None else '' for x in rr[0]]
+                for row in rr[1:]:
+                    d={headers[i]:row[i] for i in range(min(len(headers),len(row)))}
+                    for key,label in [('EF_A: Domestic-Max (kg CO2e/kg)','Domestic-max'),('EF_B: India Hybrid Mix (kg CO2e/kg)','India hybrid'),('EF_C: Import/High-LUC (kg CO2e/kg)','Import/high-LUC'),('EF_D: Low-Carbon/EAF (kg CO2e/kg)','Low-carbon/EAF')]:
+                        v=d.get(key)
+                        if isinstance(v,(int,float)):
+                            factor_options.append({'name':f"{d.get('Lifecycle Stage / Material','Rubber')} — {label}",'value':float(v),'unit':'kg CO2e/kg','geography':'Scenario-specific','year':'See source register','quality':'Scenario / mixed source quality','boundary':'Raw material stage'})
+            wb.close()
+        # Preserve original records for source traceability, but keep API payload concise.
+        result.append({'name':material,'file':filename,'sheet':sheet,'record_count':len(records),'factors':factor_options[:100], 'preview':records[:12]})
+    return result
+
+MATERIALS=load_materials()
+
+class CalcRequest(BaseModel):
+    material: str
+    factor_name: str
+    quantity_kg: float = Field(gt=0)
+    include_transport: bool = False
+    distance_km: float = Field(default=0, ge=0)
+    transport_ef_kg_per_tkm: float = Field(default=0, ge=0)
+    manufacturing_kwh_per_kg: float = Field(default=0, ge=0)
+    grid_ef_kg_per_kwh: float = Field(default=0.675, ge=0)
+    scenario: str = 'Baseline'
+
+@app.get('/api/health')
+def health(): return {'status':'ok','service':'Belyy Prizrak LCA API','materials_loaded':len(MATERIALS)}
+
+@app.get('/api/insights')
+def insights():
+    path=DATA/'insights.json'
+    if not path.exists(): return {'materials':[],'gwp_comparison':[],'tyre_composition':[],'industry':[],'notes':[]}
+    return json.loads(path.read_text(encoding='utf-8'))
+
+@app.get('/api/materials')
+def materials(): return MATERIALS
+
+@app.get('/api/industry')
+def industry():
+    return [
+      {'company':'Tata Steel','route':'BF–BOF / downstream processing','location':'Jamshedpur, Kalinganagar, Meramandali','evidence':'Steel research report','status':'Research reference'},
+      {'company':'JSW Steel','route':'BF–BOF / DRI-EAF','location':'Vijayanagar, Dolvi, Salem','evidence':'Steel research report','status':'Research reference'},
+      {'company':'SAIL','route':'BF–BOF','location':'Bhilai, Bokaro, Rourkela, Durgapur, IISCO','evidence':'Steel research report','status':'Research reference'},
+      {'company':'AM/NS India','route':'BF / Corex / Gas-DRI / EAF','location':'Hazira, Gujarat','evidence':'Steel research report','status':'Research reference'},
+      {'company':'Hindustan Copper Ltd','route':'Mining and beneficiation','location':'Malanjkhand, Khetri, Indian Copper Complex','evidence':'Copper LCA workbook','status':'Dataset reference'},
+      {'company':'ONGC Petro additions Ltd','route':'Petrochemical feedstock and polymers','location':'Dahej, Gujarat','evidence':'Plastic LCA workbook','status':'Dataset reference'},
+      {'company':'JK Tyre','route':'Tyre manufacturing','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference'},
+      {'company':'PCBL','route':'Carbon black production','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference'},
+    ]
+
+@app.post('/api/calculate')
+def calculate(req: CalcRequest):
+    material=next((m for m in MATERIALS if m['name']==req.material),None)
+    if not material: raise HTTPException(404,'Material not found in uploaded datasets')
+    factor=next((f for f in material['factors'] if f['name']==req.factor_name),None)
+    if not factor: raise HTTPException(404,'Emission factor not found. Select a factor from the material dataset.')
+    raw=req.quantity_kg*factor['value']
+    manufacturing=req.quantity_kg*req.manufacturing_kwh_per_kg*req.grid_ef_kg_per_kwh
+    transport=req.quantity_kg/1000*req.distance_km*req.transport_ef_kg_per_tkm if req.include_transport else 0
+    total=raw+manufacturing+transport
+    return {'material':req.material,'factor':factor,'quantity_kg':req.quantity_kg,'raw_material_kgco2e':raw,'manufacturing_kgco2e':manufacturing,'transport_kgco2e':transport,'total_kgco2e':total,'intensity_kgco2e_per_kg':total/req.quantity_kg,'scenario':req.scenario,'calculated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'disclaimer':'Exploratory estimate using the selected dataset factor and user inputs. Review system boundaries, source quality, and missing data before reporting as a verified LCA result.'}
+
+def extract_preview(path: Path, suffix: str):
+    try:
+        if suffix in {'.xlsx', '.xls'}:
+            wb=openpyxl.load_workbook(path, data_only=True, read_only=True)
+            previews=[]
+            for ws in wb.worksheets[:3]:
+                rows=[]
+                for row in ws.iter_rows(min_row=1, max_row=8, values_only=True):
+                    rows.append([val(x) for x in row[:10]])
+                previews.append({'sheet':ws.title,'rows':rows})
+            wb.close()
+            return {'type':'spreadsheet_preview','sheets':previews}
+        if suffix == '.csv':
+            with path.open('r',encoding='utf-8-sig',errors='replace',newline='') as f:
+                return {'type':'csv_preview','rows':list(csv.reader(f))[:10]}
+        if suffix == '.pdf':
+            import fitz
+            doc=fitz.open(path)
+            return {'type':'pdf_text_preview','pages':[{'page':i+1,'text':doc[i].get_text()[:2500]} for i in range(min(3,len(doc)))]}
+        if suffix == '.docx':
+            from docx import Document
+            doc=Document(path)
+            return {'type':'docx_text_preview','paragraphs':[p.text for p in doc.paragraphs[:20] if p.text.strip()]}
+        if suffix in {'.txt','.md'}:
+            return {'type':'text_preview','text':path.read_text(encoding='utf-8',errors='replace')[:6000]}
+    except Exception as e:
+        return {'type':'extraction_error','message':str(e)}
+    return {'type':'preview_unavailable','message':'File stored; preview extraction is not supported for this format.'}
+
+@app.get('/api/reports')
+def list_reports():
+    queue=DATA/'review_queue'; registry=queue/'review_status.json'
+    statuses=json.loads(registry.read_text()) if registry.exists() else {}
+    items=[]
+    if queue.exists():
+        for p in queue.iterdir():
+            if p.is_file() and p.name!='review_status.json':
+                items.append({'id':p.name,'filename':p.name.split('_',1)[-1],'status':statuses.get(p.name,'PENDING HUMAN REVIEW')})
+    return items
+
+@app.post('/api/reports/{report_id}/approve')
+def approve_report(report_id: str):
+    queue=DATA/'review_queue'; path=queue/report_id
+    if not path.exists() or not path.is_file(): raise HTTPException(404,'Report not found')
+    registry=queue/'review_status.json'; statuses=json.loads(registry.read_text()) if registry.exists() else {}
+    statuses[report_id]='REVIEWED / APPROVED FOR MANUAL DATA INTEGRATION'
+    registry.write_text(json.dumps(statuses,indent=2))
+    return {'id':report_id,'status':statuses[report_id],'message':'Review status recorded. Core material datasets were not modified.'}
+
+@app.post('/api/reports/upload')
+async def upload_report(file: UploadFile = File(...)):
+
+    allowed={'.pdf','.docx','.xlsx','.xls','.csv','.txt','.md'}
+    suffix=Path(file.filename).suffix.lower()
+    if suffix not in allowed: raise HTTPException(400,'Supported formats: PDF, DOCX, XLSX, XLS, CSV, TXT, MD')
+    dest=DATA/'review_queue'; dest.mkdir(exist_ok=True)
+    safe=f"{uuid.uuid4().hex[:8]}_{Path(file.filename).name}"
+    out=dest/safe
+    with out.open('wb') as f: shutil.copyfileobj(file.file,f)
+    preview=extract_preview(out,suffix)
+    return {'id':safe,'filename':file.filename,'status':'UPLOADED — PENDING HUMAN REVIEW','message':'File stored in review queue. Extracted preview requires human verification; no dataset values have been changed automatically.','preview':preview}
