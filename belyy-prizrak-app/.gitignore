@@ -2,7 +2,11 @@ node_modules/
 .venv/
 __pycache__/
 *.pyc
+<<<<<<< HEAD
 *.zip
 .env
 frontend/dist/
+=======
+.env
+>>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
 backend/data/review_queue/*
