@@ -31,7 +31,7 @@ function MaterialTooltip({ active, payload, label }) {
       {payload.map((p) => (
         <div key={p.dataKey} className="tt-row">
           <span style={{ color: p.color }}>{p.name}:</span>
-          <strong>{Number(p.value).toLocaleString('en-IN', { maximumFractionDigits: 3 })} kg CO₂e/kg</strong>
+          <strong>{Number(p.value).toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row?.unit || 'reported unit'}</strong>
         </div>
       ))}
     </div>
@@ -143,11 +143,11 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
             <div>
               <div className="eyebrow">VISUALIZATION 01 · PER-KG MATERIAL BENCHMARKS</div>
               <h2>Material-wise Lifecycle Emissions</h2>
-              <p>kg CO₂e / kg · Raw material & processing stages (incompatible wheel unit shown separately)</p>
+              <p>Source-specific units · Raw material, processing, manufacturing, transport & EoL where available</p>
             </div>
-            <span className="tag">6 per-kg materials</span>
+            <span className="tag">6 per-kg + 1 wheel dataset</span>
           </div>
-          <div className="chart-wrap" style={{ height: 265 }}>
+          <div className="chart-wrap" style={{ height: 300 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={perKgMaterials}
@@ -159,8 +159,11 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
                 <YAxis type="category" dataKey="material" width={74} tick={{ fontSize: 11, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} tickLine={false} />
                 <Tooltip content={<MaterialTooltip />} cursor={{ fill: '#f8fafc' }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="raw_material" name="Raw Material" fill={PALETTE.blue} radius={[0, 4, 4, 0]} barSize={13} />
-                <Bar dataKey="processing" name="Processing / Coil" fill={PALETTE.teal} radius={[0, 4, 4, 0]} barSize={13} />
+                <Bar dataKey="raw_material" name="Raw Material" fill={PALETTE.blue} radius={[0, 4, 4, 0]} barSize={10} />
+                <Bar dataKey="processing" name="Processing / Coil" fill={PALETTE.teal} radius={[0, 4, 4, 0]} barSize={10} />
+                <Bar dataKey="manufacturing" name="Manufacturing" fill={PALETTE.orange} radius={[0, 4, 4, 0]} barSize={10} />
+                <Bar dataKey="transportation" name="Transportation" fill={PALETTE.yellow} radius={[0, 4, 4, 0]} barSize={10} />
+                <Bar dataKey="end_of_life" name="End-of-life / Module D" fill={PALETTE.navy} radius={[0, 4, 4, 0]} barSize={10} />
               </BarChart>
             </ResponsiveContainer>
           </div>
