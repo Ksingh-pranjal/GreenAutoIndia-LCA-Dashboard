@@ -84,7 +84,7 @@ function Industry({rows,insights}){
  const [selected,setSelected]=useState('Steel'); const [search,setSearch]=useState('');
  const all=insights.industry||[];
  const shown=all.filter(r=>r.material===selected&&(r.company+' '+r.facility+' '+r.capacity+' '+r.category+' '+r.production).toLowerCase().includes(search.toLowerCase()));
- const parseCapacity=(value)=>{const match=String(value||'').replace(/,/g,'').match(/(?:~|approx\\.?\\s*)?([0-9]+(?:\\.[0-9]+)?)\\s*(MTPA|KTPA|GWh\\/yr|GWh|TPA|MT|KT)\\b/i);return match?{value:Number(match[1]),unit:match[2].toUpperCase()}:null;};
+ const parseCapacity=(value)=>{const match=String(value||'').replace(/,/g,'').match(/(?:~|approx\.?\s*)?([0-9]+(?:\.[0-9]+)?)\s*(MTPA|KTPA|GWh\/yr|GWh|TPA|MT|KT)\b/i);return match?{value:Number(match[1]),unit:match[2].toUpperCase()}:null;};
  const capacityRows=shown.map(r=>({...r,parsed:parseCapacity(r.capacity)})).filter(r=>r.parsed);
  const units=[...new Set(capacityRows.map(r=>r.parsed.unit))];
  const comparableCapacity=capacityRows.length>1&&units.length===1?capacityRows:[];
