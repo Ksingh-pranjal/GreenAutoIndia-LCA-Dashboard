@@ -1,0 +1,14 @@
+services:
+  api:
+    build: ./backend
+    container_name: belyy-prizrak-api
+    ports: ["8000:8000"]
+    volumes:
+      - ./backend/data:/app/data
+  web:
+    build: ./frontend
+    container_name: belyy-prizrak-web
+    ports: ["5173:5173"]
+    environment:
+      - VITE_API_URL=http://localhost:8000
+    depends_on: [api]
