@@ -105,7 +105,7 @@ function Industry({rows,insights,materials=[]}){
  const scenarioCount=selectedData?.wheel_details?.scenarios?.length||0;
  const routeCount=selectedData?.steel_details?.production_routes?.length||0;
  const evidenceMetrics=[{metric:'Emission-factor options',value:factorCount},{metric:'GWP pathways',value:gwpRows.length},{metric:'LCI stage records',value:stageRows.length},{metric:'Industry references',value:shown.length},{metric:'Component scenarios',value:scenarioCount},{metric:'Production routes',value:routeCount}].filter(x=>x.value>0);
- const parseCapacity=value=>{const match=String(value||'').replace(/,/g,'').match(/(?:~|approx\\.?\\s*)?([0-9]+(?:\\.[0-9]+)?)\\s*(MTPA|KTPA|GWh\\/yr|GWh|TPA|MT|KT)\\b/i);return match?{value:Number(match[1]),unit:match[2].toUpperCase()}:null;};
+ const parseCapacity=value=>{const match=String(value||'').replace(/,/g,'').match(/(?:~|approx\.?\s*)?([0-9]+(?:\.[0-9]+)?)\s*(MTPA|KTPA|GWh\/yr|GWh|TPA|MT|KT)\b/i);return match?{value:Number(match[1]),unit:match[2].toUpperCase()}:null;};
  const capacityRows=shown.map(r=>({...r,parsed:parseCapacity(r.capacity)})).filter(r=>r.parsed);
  const units=[...new Set(capacityRows.map(r=>r.parsed.unit))];
  const comparableCapacity=capacityRows.length>1&&units.length===1?capacityRows.map(r=>({...r,chartValue:r.parsed.value})):[];
