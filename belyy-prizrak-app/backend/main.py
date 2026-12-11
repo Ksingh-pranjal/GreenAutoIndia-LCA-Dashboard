@@ -4,7 +4,6 @@ from pydantic import BaseModel, Field
 from pathlib import Path
 from typing import Optional
 import openpyxl, json, re, shutil, uuid, datetime, csv
-<<<<<<< HEAD
 from lca_data import load_all_data, build_overview_payload, val
 
 ROOT = Path(__file__).parent
@@ -15,92 +14,6 @@ app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, 
 DATASET = load_all_data()
 MATERIALS = DATASET['materials']
 OVERVIEW = build_overview_payload(DATASET)
-=======
-
-ROOT = Path(__file__).parent
-DATA = ROOT / 'data'
-app = FastAPI(title='Belyy Prizrak LCA API', version='0.1.0')
-app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
-
-FILES = {
- 'Copper': ('copper_LCA_master.xlsx', 'Emission_Factors'),
- 'Graphite': ('graphite_LCA_master.xlsx', 'Environmental Impact'),
- 'Lithium': ('Lithium_Material_LCI_Register.xlsx', 'Environmental Impacts'),
- 'Plastic': ('plastic_LCA_master.xlsx', 'LCI_Dataset'),
- 'Rubber': ('rubber_LCA_master.xlsx', '16_Emission_Factors'),
-}
-
-def val(x):
-    if x is None: return None
-    if isinstance(x, (int,float)): return x
-    return str(x).strip()
-
-def rows_from_sheet(path, sheet):
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    if sheet not in wb.sheetnames: return []
-    ws=wb[sheet]; data=list(ws.iter_rows(values_only=True)); wb.close()
-    if not data: return []
-    # locate the first row with meaningful column labels
-    header_idx=0
-    for i,r in enumerate(data[:5]):
-        if sum(x is not None for x in r)>=3:
-            header_idx=i; break
-    headers=[str(x).strip() if x is not None else f'Column {j+1}' for j,x in enumerate(data[header_idx])]
-    out=[]
-    for r in data[header_idx+1:]:
-        if not any(x is not None for x in r): continue
-        out.append({headers[i]: val(r[i]) for i in range(min(len(headers),len(r))) if headers[i]})
-    return out
-
-def load_materials():
-    result=[]
-    for material,(filename,sheet) in FILES.items():
-        path=DATA/filename
-        if not path.exists(): continue
-        records=rows_from_sheet(path,sheet)
-        factor_options=[]
-        if material=='Copper':
-            for r in records:
-                unit=str(r.get('Unit',''))
-                v=r.get('Value')
-                if isinstance(v,(int,float)) and ('kg CO2' in unit or 'tCO2' in unit):
-                    factor_options.append({'name':r.get('Activity_or_Product','Emission factor'),'value':float(v),'unit':unit,'geography':r.get('Geography',''),'year':r.get('Reference_Year',''),'quality':r.get('Data_Quality_Classification',''),'boundary':r.get('System_Boundary','')})
-        elif material=='Graphite':
-            for r in records:
-                v=r.get('GWP100 (kg CO2e/kg)')
-                if isinstance(v,(int,float)):
-                    factor_options.append({'name':r.get('Pathway','Graphite pathway'),'value':float(v),'unit':'kg CO2e/kg','geography':'See source register','year':'Dataset reference','quality':'Pathway-specific','boundary':r.get('Functional Unit','')})
-        elif material=='Lithium':
-            for r in records:
-                if 'Global Warming' in str(r.get('Impact Category','')):
-                    v=r.get('Normalized Value (Low/Point)')
-                    if not isinstance(v,(int,float)): v=r.get('Original Value (Low/Point)')
-                    if isinstance(v,(int,float)):
-                        # t/t and kg/kg are numerically equivalent
-                        factor_options.append({'name':r.get('Product & Pathway','Lithium pathway'),'value':float(v),'unit':'kg CO2e/kg (numerically equivalent t/t)','geography':'See source register','year':'See source register','quality':'Source-reported range point/low','boundary':r.get('System Boundary','')})
-        elif material=='Plastic':
-            for r in records:
-                v=r.get('GWP')
-                if isinstance(v,(int,float)):
-                    factor_options.append({'name':f"{r.get('Polymer_Name','Polymer')} — {r.get('Country','')}",'value':float(v),'unit':'kg CO2e/kg (dataset unit as reported)','geography':r.get('Country',''),'year':'See source register','quality':'Dataset-specific','boundary':r.get('Functional_Unit','')})
-        elif material=='Rubber':
-            # use the scenario-specific LCA engine values where available
-            wb=openpyxl.load_workbook(path,data_only=True,read_only=True)
-            if '25_LCA_Calculation_Engine' in wb.sheetnames:
-                ws=wb['25_LCA_Calculation_Engine']; rr=list(ws.iter_rows(values_only=True)); headers=[str(x) if x is not None else '' for x in rr[0]]
-                for row in rr[1:]:
-                    d={headers[i]:row[i] for i in range(min(len(headers),len(row)))}
-                    for key,label in [('EF_A: Domestic-Max (kg CO2e/kg)','Domestic-max'),('EF_B: India Hybrid Mix (kg CO2e/kg)','India hybrid'),('EF_C: Import/High-LUC (kg CO2e/kg)','Import/high-LUC'),('EF_D: Low-Carbon/EAF (kg CO2e/kg)','Low-carbon/EAF')]:
-                        v=d.get(key)
-                        if isinstance(v,(int,float)):
-                            factor_options.append({'name':f"{d.get('Lifecycle Stage / Material','Rubber')} — {label}",'value':float(v),'unit':'kg CO2e/kg','geography':'Scenario-specific','year':'See source register','quality':'Scenario / mixed source quality','boundary':'Raw material stage'})
-            wb.close()
-        # Preserve original records for source traceability, but keep API payload concise.
-        result.append({'name':material,'file':filename,'sheet':sheet,'record_count':len(records),'factors':factor_options[:100], 'preview':records[:12]})
-    return result
-
-MATERIALS=load_materials()
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
 
 class CalcRequest(BaseModel):
     material: str
@@ -113,7 +26,6 @@ class CalcRequest(BaseModel):
     grid_ef_kg_per_kwh: float = Field(default=0.675, ge=0)
     scenario: str = 'Baseline'
 
-<<<<<<< HEAD
 class WheelCalcRequest(BaseModel):
     scrap_blend: float = Field(default=0.0, ge=0.0, le=0.8)
     primary_ef_kg_per_kg: float = Field(default=20.5, gt=0)
@@ -145,6 +57,16 @@ def components():
         'material_component_links': OVERVIEW.get('material_component_links', []),
     }
 
+@app.get('/api/insights')
+def insights():
+    path = DATA / 'insights.json'
+    if not path.exists():
+        return {'materials': [], 'gwp_comparison': [], 'stage_data': [], 'tyre_composition': [], 'industry': [], 'notes': []}
+    try:
+        return json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(500, f'Unable to load research insights: {exc}')
+
 @app.get('/api/industry')
 def industry():
     steel_producers = []
@@ -167,32 +89,6 @@ def industry():
       {'company':'PCBL','route':'Carbon black production','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference','material':'Rubber'},
     ]
     return steel_producers + other_producers
-=======
-@app.get('/api/health')
-def health(): return {'status':'ok','service':'Belyy Prizrak LCA API','materials_loaded':len(MATERIALS)}
-
-@app.get('/api/insights')
-def insights():
-    path=DATA/'insights.json'
-    if not path.exists(): return {'materials':[],'gwp_comparison':[],'tyre_composition':[],'industry':[],'notes':[]}
-    return json.loads(path.read_text(encoding='utf-8'))
-
-@app.get('/api/materials')
-def materials(): return MATERIALS
-
-@app.get('/api/industry')
-def industry():
-    return [
-      {'company':'Tata Steel','route':'BF–BOF / downstream processing','location':'Jamshedpur, Kalinganagar, Meramandali','evidence':'Steel research report','status':'Research reference'},
-      {'company':'JSW Steel','route':'BF–BOF / DRI-EAF','location':'Vijayanagar, Dolvi, Salem','evidence':'Steel research report','status':'Research reference'},
-      {'company':'SAIL','route':'BF–BOF','location':'Bhilai, Bokaro, Rourkela, Durgapur, IISCO','evidence':'Steel research report','status':'Research reference'},
-      {'company':'AM/NS India','route':'BF / Corex / Gas-DRI / EAF','location':'Hazira, Gujarat','evidence':'Steel research report','status':'Research reference'},
-      {'company':'Hindustan Copper Ltd','route':'Mining and beneficiation','location':'Malanjkhand, Khetri, Indian Copper Complex','evidence':'Copper LCA workbook','status':'Dataset reference'},
-      {'company':'ONGC Petro additions Ltd','route':'Petrochemical feedstock and polymers','location':'Dahej, Gujarat','evidence':'Plastic LCA workbook','status':'Dataset reference'},
-      {'company':'JK Tyre','route':'Tyre manufacturing','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference'},
-      {'company':'PCBL','route':'Carbon black production','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference'},
-    ]
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
 
 @app.post('/api/calculate')
 def calculate(req: CalcRequest):
@@ -200,17 +96,13 @@ def calculate(req: CalcRequest):
     if not material: raise HTTPException(404,'Material not found in uploaded datasets')
     factor=next((f for f in material['factors'] if f['name']==req.factor_name),None)
     if not factor: raise HTTPException(404,'Emission factor not found. Select a factor from the material dataset.')
-<<<<<<< HEAD
     unit_lower = str(factor.get('unit', '')).lower()
     if any(bad in unit_lower for bad in ['kwh', 'vehicle-km', 'tonne-km', 't-km', 'litre', 'mj']):
         raise HTTPException(400, f"Selected factor uses unit '{factor.get('unit')}', which cannot be multiplied directly by material mass (kg). Select a mass-based material factor.")
-=======
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
     raw=req.quantity_kg*factor['value']
     manufacturing=req.quantity_kg*req.manufacturing_kwh_per_kg*req.grid_ef_kg_per_kwh
     transport=req.quantity_kg/1000*req.distance_km*req.transport_ef_kg_per_tkm if req.include_transport else 0
     total=raw+manufacturing+transport
-<<<<<<< HEAD
     return {
         'material':req.material,
         'factor':factor,
@@ -277,9 +169,6 @@ def calculate_wheel(req: WheelCalcRequest):
         'use_phase_note': 'Stage 4 Use Phase (71.56 kg CO2e BEE CAFE II / 135.97 kg CO2e ORNL) is illustrative only and excluded from headline totals.',
         'source': 'wheel_LCA_master_v2.xlsx (NITI Aayog, Vedanta SDR, CEA v20, SSWL Mehsana, RONAL proxy)',
     }
-=======
-    return {'material':req.material,'factor':factor,'quantity_kg':req.quantity_kg,'raw_material_kgco2e':raw,'manufacturing_kgco2e':manufacturing,'transport_kgco2e':transport,'total_kgco2e':total,'intensity_kgco2e_per_kg':total/req.quantity_kg,'scenario':req.scenario,'calculated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),'disclaimer':'Exploratory estimate using the selected dataset factor and user inputs. Review system boundaries, source quality, and missing data before reporting as a verified LCA result.'}
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
 
 def extract_preview(path: Path, suffix: str):
     try:
