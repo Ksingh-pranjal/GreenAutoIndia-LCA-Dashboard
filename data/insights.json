@@ -1,0 +1,1634 @@
+{
+  "materials": [
+    {
+      "name": "Steel",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "gwp_count": 9,
+      "proxy_count": 3,
+      "stages": [
+        {
+          "stage": "A1",
+          "parameter": "India Iron Ore Extraction (FY25)",
+          "value": 289.0,
+          "unit": "MMT",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-MINES-2025"
+        },
+        {
+          "stage": "A1",
+          "parameter": "India Coking Coal Imports (FY24)",
+          "value": 58.81,
+          "unit": "MT",
+          "geography": "Australia (~54%), USA, Russia -> India",
+          "nature": "Verified secondary",
+          "source": "SRC-COAL-2025"
+        },
+        {
+          "stage": "A1",
+          "parameter": "India Scrap Consumption (Total FY24)",
+          "value": 33.36,
+          "unit": "MT",
+          "geography": "India (24.67 dom + 8.69 imp)",
+          "nature": "Verified secondary",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "A3",
+          "parameter": "BF-BOF Integrated SEC (Indian Avg Midpoint)",
+          "value": 6.25,
+          "unit": "Gcal/tcs (26.17 GJ/tcs)",
+          "geography": "India",
+          "nature": "Workbook-derived",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "A3",
+          "parameter": "EAF Electricity SEC (Indian Avg)",
+          "value": 480.0,
+          "unit": "kWh/t liquid steel",
+          "geography": "India (34 EAFs)",
+          "nature": "Verified secondary",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Steel Finishing Electricity (Rolling)",
+          "value": 105.6,
+          "unit": "kWh/t finished steel",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "A3/A5",
+          "parameter": "4W EV Stamping/Forming Net Scrap Loss",
+          "value": 0.12,
+          "unit": "fraction (12%)",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-TEAM-CHARTER"
+        },
+        {
+          "stage": "A3/A5",
+          "parameter": "4W EV Stamping, Welding & E-Coating Electricity",
+          "value": 1.2,
+          "unit": "kWh/kg finished",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-TEAM-CHARTER"
+        },
+        {
+          "stage": "A2/A4",
+          "parameter": "Rail Freight (Indian Railways)",
+          "value": 0.00996,
+          "unit": "kg CO2/tonne-km",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-IGHGP-RAIL-2015"
+        },
+        {
+          "stage": "A2/A4",
+          "parameter": "Road Freight HDV (>12 T)",
+          "value": 0.7375,
+          "unit": "kg CO2/vehicle-km",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-IGHGP-ROAD-2015"
+        },
+        {
+          "stage": "A2/A4",
+          "parameter": "Sea Freight Bulk Carrier (200,000+ dwt)",
+          "value": 0.00253,
+          "unit": "kg CO2e/tonne-km",
+          "geography": "Global / UK Proxy",
+          "nature": "Proxy",
+          "source": "SRC-DEFRA-2024"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Corridor Rail Distance (ISP -> Auto Cluster)",
+          "value": 1500.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-TEAM-CHARTER"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Corridor Road HDV Distance (Tier-1 -> OEM)",
+          "value": 100.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-TEAM-CHARTER"
+        },
+        {
+          "stage": "A1/C3",
+          "parameter": "Scrap Share of Metallic Input (Crude Steel)",
+          "value": 21.0,
+          "unit": "% (30.1 / 144.3 MT)",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Global Automotive Steel Recovery Rate",
+          "value": 90.0,
+          "unit": "%",
+          "geography": "Global",
+          "nature": "Proxy",
+          "source": "SRC-MOS-GSI-2024"
+        },
+        {
+          "stage": "D",
+          "parameter": "Asia HRC Module D Recycling Credit",
+          "value": -1.52,
+          "unit": "tCO2e/tfs",
+          "geography": "Asia Average",
+          "nature": "Proxy",
+          "source": "SRC-WSA-HRC-ASIA"
+        }
+      ]
+    },
+    {
+      "name": "Aluminium (Wheel)",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "gwp_count": 5,
+      "proxy_count": 0,
+      "stages": [
+        {
+          "stage": "A1-A3 (Ingot)",
+          "parameter": "Hindalco Primary Aluminium GHG Intensity",
+          "value": 17.06,
+          "unit": "tCO2e/t Al",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-002"
+        },
+        {
+          "stage": "A1-A3 (Ingot)",
+          "parameter": "Vedanta Jharsuguda Primary Al GHG Intensity",
+          "value": 14.55,
+          "unit": "tCO2e/t Al",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-003"
+        },
+        {
+          "stage": "A1-A3 (Ingot)",
+          "parameter": "Secondary Recycled Al Ingot EF",
+          "value": 0.5,
+          "unit": "kg CO2e/kg Al",
+          "geography": "India/Global",
+          "nature": "Verified secondary",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Foundry Electricity per kg Wheel",
+          "value": 4.0,
+          "unit": "kWh/kg",
+          "geography": "Global/EU",
+          "nature": "Proxy",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Foundry Natural Gas per kg Wheel",
+          "value": 5.86,
+          "unit": "MJ/kg",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Raw Ingot to Foundry Distance (Road)",
+          "value": 450.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Raw Ingot to Foundry Distance (Rail)",
+          "value": 800.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Foundry to OEM Distance (Road)",
+          "value": 250.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "C2",
+          "parameter": "EoL Transport to Remelter (Road)",
+          "value": 100.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "B1-B7",
+          "parameter": "Vehicle Service Life (India)",
+          "value": 150000.0,
+          "unit": "km",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "B1-B7",
+          "parameter": "EV Mass-Induced Energy Slope",
+          "value": 0.45,
+          "unit": "kWh/100km per 100kg",
+          "geography": "Global",
+          "nature": "Proxy",
+          "source": "SRC-009"
+        },
+        {
+          "stage": "C1-C4, D",
+          "parameter": "EoL Collection / Recovery Rate",
+          "value": 0.9,
+          "unit": "fraction",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "C3, D",
+          "parameter": "Remelt Yield in Secondary Recycling",
+          "value": 0.92,
+          "unit": "fraction",
+          "geography": "India/EU",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "C3",
+          "parameter": "EoL Shredding & Sorting Electricity",
+          "value": 0.05,
+          "unit": "kWh/kg",
+          "geography": "Global",
+          "nature": "Proxy",
+          "source": "SRC-008"
+        },
+        {
+          "stage": "C4",
+          "parameter": "Landfill Disposal EF (Non-recovered)",
+          "value": 0.015,
+          "unit": "kg CO2e/kg",
+          "geography": "Global",
+          "nature": "Estimated / scenario",
+          "source": "SRC-008"
+        }
+      ]
+    },
+    {
+      "name": "Copper",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "gwp_count": 6,
+      "proxy_count": 3,
+      "stages": [
+        {
+          "stage": "A1",
+          "parameter": "HCL Domestic Copper Ore Produced",
+          "value": 3782256.0,
+          "unit": "tonnes ore / yr",
+          "geography": "India (MP, RJ, JH)",
+          "nature": "Source verified",
+          "source": "SRC-CU-002"
+        },
+        {
+          "stage": "A1",
+          "parameter": "HCL Domestic Copper Concentrate Produced",
+          "value": 125230.0,
+          "unit": "tonnes conc / yr",
+          "geography": "India (MP, RJ)",
+          "nature": "Source verified",
+          "source": "SRC-CU-002"
+        },
+        {
+          "stage": "A1",
+          "parameter": "HCL Mining & Beneficiation Energy Intensity",
+          "value": 0.193,
+          "unit": "GJ / tonne ore",
+          "geography": "India (HCL)",
+          "nature": "Source verified",
+          "source": "SRC-CU-004"
+        },
+        {
+          "stage": "A1",
+          "parameter": "HCL Mining & Beneficiation Water Intensity",
+          "value": 3.228,
+          "unit": "kL / tonne ore",
+          "geography": "India (HCL)",
+          "nature": "Source verified",
+          "source": "SRC-CU-004"
+        },
+        {
+          "stage": "A1",
+          "parameter": "HCL Mining & Beneficiation Scope 1+2 Intensity",
+          "value": 0.0336,
+          "unit": "tCO2e / tonne ore",
+          "geography": "India (HCL)",
+          "nature": "Source verified",
+          "source": "SRC-CU-004"
+        },
+        {
+          "stage": "A1",
+          "parameter": "HCL Derived Scope 1+2 per kg Cu in Concentrate",
+          "value": 4.628,
+          "unit": "kg CO2e / kg Cu in conc",
+          "geography": "India (HCL)",
+          "nature": "Workbook-derived",
+          "source": "SRC-CU-004"
+        },
+        {
+          "stage": "A1-A3",
+          "parameter": "Global Copper Cathode LCI (99.99% Cu)",
+          "value": 3.63801,
+          "unit": "kg CO2e / kg cathode",
+          "geography": "Global (30 mines, 40 smelters)",
+          "nature": "Proxy",
+          "source": "SRC-CU-001"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Continuous Cast Copper Rod (CCR, 8 mm) Output",
+          "value": 469414.0,
+          "unit": "tonnes / yr",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-CU-002"
+        },
+        {
+          "stage": "A1-A3",
+          "parameter": "Copper Wire Rod Cradle-to-Gate Proxy (37% Recycled)",
+          "value": 1.907,
+          "unit": "kg CO2e / kg rod",
+          "geography": "Europe (Aurubis 4 sites)",
+          "nature": "Proxy",
+          "source": "SRC-CU-006"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Imported Concentrate Sea Leg (Indonesia -> Dahej)",
+          "value": 0.1319,
+          "unit": "kg CO2e / kg Cu",
+          "geography": "Indonesia -> India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-CU-010"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Domestic Mine-to-Smelter Rail (Malanjkhand -> Dahej)",
+          "value": 0.0407,
+          "unit": "kg CO2 / kg Cu",
+          "geography": "India (MP -> GJ)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-CU-009"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Refinery-to-OEM Road HDV (Dahej -> Pune)",
+          "value": 0.0207,
+          "unit": "kg CO2 / kg Cu",
+          "geography": "India (GJ -> MH)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-CU-008"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Refinery-to-OEM Rail (Dahej -> Chennai)",
+          "value": 0.0154,
+          "unit": "kg CO2 / kg Cu",
+          "geography": "India (GJ -> TN)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-CU-009"
+        },
+        {
+          "stage": "C3",
+          "parameter": "EU Battery Regulation Cu Recovery Benchmark",
+          "value": 90.0,
+          "unit": "% Cu recovered",
+          "geography": "Europe (Benchmark)",
+          "nature": "Proxy",
+          "source": "SRC-CU-015"
+        }
+      ]
+    },
+    {
+      "name": "Graphite",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "gwp_count": 12,
+      "proxy_count": 9,
+      "stages": [
+        {
+          "stage": "A1",
+          "parameter": "India ROM Graphite Ore Grade (Avg)",
+          "value": 10.0,
+          "unit": "% Fixed Carbon",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-GPH-001"
+        },
+        {
+          "stage": "A1",
+          "parameter": "TAMIN Flotation Concentrate Recovery",
+          "value": 92.0,
+          "unit": "%",
+          "geography": "India (TN)",
+          "nature": "Source verified",
+          "source": "SRC-GPH-001"
+        },
+        {
+          "stage": "A1",
+          "parameter": "NG Mining Diesel Input (Proxy)",
+          "value": 0.00224,
+          "unit": "kg/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A1",
+          "parameter": "NG Mining Electricity Input (Proxy)",
+          "value": 0.0087,
+          "unit": "kWh/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A1",
+          "parameter": "SG Calcined Petroleum Coke (CPC) Input",
+          "value": 2.03,
+          "unit": "kg/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A1",
+          "parameter": "SG Metallurgical Coke Packing Media",
+          "value": 0.79,
+          "unit": "kg/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A1",
+          "parameter": "SG Graphite Block (for Crucibles)",
+          "value": 1.5,
+          "unit": "kg/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A1",
+          "parameter": "SG Coal Tar Pitch (CTP) Coating Input",
+          "value": 0.05,
+          "unit": "kg/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A3",
+          "parameter": "NG Spheronization Electricity",
+          "value": 0.506,
+          "unit": "kWh/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A3",
+          "parameter": "NG Spheronization Fines Loss",
+          "value": 1.22,
+          "unit": "kg/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A3",
+          "parameter": "NG Purification HF Reagent",
+          "value": 0.1818,
+          "unit": "kg/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A3",
+          "parameter": "NG Total Electricity (All Stages)",
+          "value": 7.47,
+          "unit": "kWh/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A3",
+          "parameter": "NG Total Natural Gas & Water",
+          "value": 1.05,
+          "unit": "MJ/kg NG BAM",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-GPH-007"
+        },
+        {
+          "stage": "A3",
+          "parameter": "SG Milling Electricity",
+          "value": 3.04,
+          "unit": "kWh/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A3",
+          "parameter": "SG Acheson Graphitization Electricity (~3000°C)",
+          "value": 26.0,
+          "unit": "kWh/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A3",
+          "parameter": "SG Micronizing/Spheronizing Electricity",
+          "value": 3.24,
+          "unit": "kWh/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A3",
+          "parameter": "SG Coating & Packaging Electricity",
+          "value": 0.43,
+          "unit": "kWh/kg SG BAM",
+          "geography": "USA/France Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-006"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Ocean Container (China Port -> Indian Port)",
+          "value": 7500.0,
+          "unit": "km",
+          "geography": "China -> India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-GPH-012"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Ocean Bulk (Madagascar/Mozambique -> India)",
+          "value": 5200.0,
+          "unit": "km",
+          "geography": "Africa -> India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-GPH-012"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Indian Port -> Cell Gigafactory (Rail)",
+          "value": 350.0,
+          "unit": "km",
+          "geography": "India (TN/KA)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-GPH-003"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Indian Port -> Cell Gigafactory (Road HDV)",
+          "value": 350.0,
+          "unit": "km",
+          "geography": "India (TN/KA)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-GPH-004"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Domestic Mine -> Beneficiation Plant (TN)",
+          "value": 15.0,
+          "unit": "km",
+          "geography": "India (Sivagangai)",
+          "nature": "Estimated / scenario",
+          "source": "SRC-GPH-001"
+        },
+        {
+          "stage": "C1-C3",
+          "parameter": "BWM Rules 2022 EV Battery Recovery Target (FY27+)",
+          "value": 90.0,
+          "unit": "% dry weight",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-GPH-011"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Pyrometallurgical Graphite Recovery",
+          "value": 0.0,
+          "unit": "%",
+          "geography": "Global Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-010"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Mechanical + Froth Flotation Recovery",
+          "value": 52.0,
+          "unit": "%",
+          "geography": "Global Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-010"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Hydrometallurgical + Acid/Thermal Recovery",
+          "value": 84.0,
+          "unit": "%",
+          "geography": "Global Proxy",
+          "nature": "Proxy",
+          "source": "SRC-GPH-010"
+        }
+      ]
+    },
+    {
+      "name": "Lithium",
+      "functional_unit": "1 kg lithium compound / pathway; not total battery-pack mass",
+      "gwp_count": 3,
+      "proxy_count": 2,
+      "stages": [
+        {
+          "stage": "A1",
+          "parameter": "Brine Input per kg Conc. Brine (6% Li)",
+          "value": 24.1,
+          "unit": "kg brine / kg conc.",
+          "geography": "Chile (Salar de Atacama)",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        },
+        {
+          "stage": "A1",
+          "parameter": "Spodumene Ore (0.8-0.9% Li2O) per kg Conc.",
+          "value": 4.5,
+          "unit": "kg ore / kg conc.",
+          "geography": "Western Australia",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Spodumene Conc. (6% Li2O) to Li2CO3",
+          "value": 7.3,
+          "unit": "kg conc. / kg Li2CO3",
+          "geography": "China (Tianqi)",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        },
+        {
+          "stage": "A3",
+          "parameter": "Conc. Brine (6% Li) to Li2CO3",
+          "value": 4.0,
+          "unit": "kg conc. / kg Li2CO3",
+          "geography": "Chile (Antofagasta)",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Conc. Brine Truck Transport (Salar -> Antofagasta)",
+          "value": 232.0,
+          "unit": "km",
+          "geography": "Chile",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Spodumene Concentrate Truck Transport (Port -> Plant)",
+          "value": 161.0,
+          "unit": "km",
+          "geography": "China",
+          "nature": "Proxy",
+          "source": "SRC-LI-02"
+        }
+      ]
+    },
+    {
+      "name": "Plastic",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "gwp_count": 7,
+      "proxy_count": 4,
+      "stages": [
+        {
+          "stage": "A1/A3 (Gate-to-gate)",
+          "parameter": "OPaL Dahej Complex Scope 1+2 Intensity",
+          "value": 1.097,
+          "unit": "kg CO2 / kg saleable product",
+          "geography": "India (Dahej, GJ)",
+          "nature": "Source verified",
+          "source": "SRC-PLA-004"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "PP Virgin Resin (Cross-regional / China)",
+          "value": 1.25,
+          "unit": "kg CO2e / kg resin",
+          "geography": "Global / China (1.29)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-002"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "HDPE Virgin Resin (Cross-regional / China)",
+          "value": 1.42,
+          "unit": "kg CO2e / kg resin",
+          "geography": "Global / China (1.52)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-002"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "LDPE Virgin Resin (Cross-regional / China)",
+          "value": 1.81,
+          "unit": "kg CO2e / kg resin",
+          "geography": "Global / China (1.95)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-002"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "PET Virgin Resin (PTA-route, China)",
+          "value": 1.92,
+          "unit": "kg CO2e / kg resin",
+          "geography": "China (Proxy for India PTA)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-002"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "PA6 Virgin Resin (CO2-only)",
+          "value": 5.5,
+          "unit": "kg CO2 / kg resin",
+          "geography": "Europe (RER)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-016"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "PA66 Virgin Resin (CO2-only)",
+          "value": 6.5,
+          "unit": "kg CO2 / kg resin",
+          "geography": "Europe (RER)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-005"
+        },
+        {
+          "stage": "A1 (Cradle-to-gate)",
+          "parameter": "Polycarbonate (PC) Virgin Resin (CO2-only)",
+          "value": 6.0,
+          "unit": "kg CO2 / kg resin",
+          "geography": "Europe (RER)",
+          "nature": "Proxy",
+          "source": "SRC-PLA-005"
+        },
+        {
+          "stage": "A3 (Conversion)",
+          "parameter": "Injection Moulding Electricity (Ecoinvent Avg)",
+          "value": 1.47,
+          "unit": "kWh / kg processed",
+          "geography": "Europe / Global",
+          "nature": "Proxy",
+          "source": "SRC-PLA-006"
+        },
+        {
+          "stage": "A2 / A4",
+          "parameter": "Domestic Road HDV (>12 T): Dahej -> Pune (420 km)",
+          "value": 0.02065,
+          "unit": "kg CO2 / kg polymer",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-PLA-010"
+        },
+        {
+          "stage": "A2 / A4",
+          "parameter": "Domestic Rail Freight: Dahej -> Chennai (1,550 km)",
+          "value": 0.015438,
+          "unit": "kg CO2 / kg polymer",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-PLA-011"
+        },
+        {
+          "stage": "A4",
+          "parameter": "Tier-1 Moulder -> EV OEM (50 km Road HDV)",
+          "value": 0.0024583333333333336,
+          "unit": "kg CO2 / kg polymer",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "SRC-PLA-010"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Maritime Import (GCC -> India Port, 2,500 km)",
+          "value": 0.014425,
+          "unit": "kg CO2e / kg polymer",
+          "geography": "GCC -> India",
+          "nature": "Proxy",
+          "source": "SRC-PLA-018"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Maritime Import (S. Korea -> India Port, 8,000 km)",
+          "value": 0.04616,
+          "unit": "kg CO2e / kg polymer",
+          "geography": "S. Korea -> India",
+          "nature": "Proxy",
+          "source": "SRC-PLA-018"
+        },
+        {
+          "stage": "Context Only",
+          "parameter": "India Plastic Waste Generation (National Context)",
+          "value": 4136188.0,
+          "unit": "TPA",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-PLA-012"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Recycled HDPE Pellet (Cut-off C3)",
+          "value": 0.48,
+          "unit": "kg CO2e / kg rHDPE",
+          "geography": "Global Lit.",
+          "nature": "Proxy",
+          "source": "SRC-PLA-014"
+        },
+        {
+          "stage": "C3",
+          "parameter": "Post-Industrial PA66-GF30 / PC Regrind (Cut-off C3)",
+          "value": 0.152,
+          "unit": "kg CO2e / kg regrind",
+          "geography": "Germany",
+          "nature": "Proxy",
+          "source": "SRC-PLA-009"
+        }
+      ]
+    },
+    {
+      "name": "Rubber",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "gwp_count": 15,
+      "proxy_count": 11,
+      "stages": [
+        {
+          "stage": "A1",
+          "parameter": "PCBL Carbon Black Energy Intensity (incl. feedstock)",
+          "value": 75.3,
+          "unit": "GJ/MT",
+          "geography": "India (5 plants)",
+          "nature": "Source verified",
+          "source": "SRC-PCBL-IR26"
+        },
+        {
+          "stage": "A1",
+          "parameter": "PCBL Carbon Black Water Intensity",
+          "value": 6.54,
+          "unit": "KL/MT",
+          "geography": "India (5 plants)",
+          "nature": "Source verified",
+          "source": "SRC-PCBL-IR26"
+        },
+        {
+          "stage": "A1",
+          "parameter": "NOCIL Rubber Chemicals Energy Intensity",
+          "value": 21.59,
+          "unit": "GJ/MT",
+          "geography": "India (Dahej, Navi Mumbai)",
+          "nature": "Source verified",
+          "source": "SRC-NOCIL-BRSR25"
+        },
+        {
+          "stage": "A1",
+          "parameter": "NOCIL Rubber Chemicals Water Intensity",
+          "value": 8.21,
+          "unit": "KL/MT",
+          "geography": "India (Dahej, Navi Mumbai)",
+          "nature": "Source verified",
+          "source": "SRC-NOCIL-BRSR25"
+        },
+        {
+          "stage": "A3",
+          "parameter": "JK Tyre Physical Energy Intensity",
+          "value": 8.76,
+          "unit": "GJ/tonne",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-JK-BRSR25"
+        },
+        {
+          "stage": "A3",
+          "parameter": "JK Tyre Water Intensity",
+          "value": 1.62,
+          "unit": "L/kg",
+          "geography": "India",
+          "nature": "Source verified",
+          "source": "SRC-JK-BRSR25"
+        },
+        {
+          "stage": "A5",
+          "parameter": "Tyre Assembly & OEM Mounting (A5)",
+          "value": 0.0,
+          "unit": "kg CO2e/tyre",
+          "geography": "India",
+          "nature": "Estimated / scenario",
+          "source": "ASSUMPTION-A5"
+        },
+        {
+          "stage": "A2, A4",
+          "parameter": "Domestic Road Freight (A2/A4)",
+          "value": 0.09346,
+          "unit": "kg CO2e/tonne.km",
+          "geography": "UK Proxy (India HDV ~0.105-0.140)",
+          "nature": "Proxy",
+          "source": "SRC-DEFRA-2024"
+        },
+        {
+          "stage": "A2",
+          "parameter": "International Container Ship (A2)",
+          "value": 0.01612,
+          "unit": "kg CO2e/tonne.km",
+          "geography": "Global",
+          "nature": "Proxy",
+          "source": "SRC-DEFRA-2024"
+        },
+        {
+          "stage": "A2",
+          "parameter": "Indian Rail Freight (A2)",
+          "value": 0.00996,
+          "unit": "kg CO2/tonne.km",
+          "geography": "India",
+          "nature": "Verified secondary",
+          "source": "SRC-IGHGP"
+        }
+      ]
+    }
+  ],
+  "gwp_comparison": [
+    {
+      "material": "Steel",
+      "label": "Indian Grid Weighted Avg (FY2025-26)",
+      "value": 0.675,
+      "unit": "kg CO2/kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A3/A5",
+      "source": "CEA CO2 Baseline v22.0, p. 19-20"
+    },
+    {
+      "material": "Steel",
+      "label": "India Crude Steel National Avg",
+      "value": 2.54,
+      "unit": "tCO2/tcs",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A1-A3 (crude)",
+      "source": "GSI Report 2024, p. 38 Table 1.7"
+    },
+    {
+      "material": "Steel",
+      "label": "India BF-BOF Crude Steel (Midpoint)",
+      "value": 2.4,
+      "unit": "tCO2/tcs (2.20-2.60)",
+      "geography": "India",
+      "nature": "Workbook-derived",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A1-A3 (crude)",
+      "source": "GSI Report 2024, p. 38 Table 1.7"
+    },
+    {
+      "material": "Steel",
+      "label": "Tata Steel Standalone Scope 1+2",
+      "value": 3.2,
+      "unit": "tCO2e/tcs",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A3 (corporate)",
+      "source": "Tata Steel IR FY25, p. 178"
+    },
+    {
+      "material": "Steel",
+      "label": "JSW Steel Scope 1+2",
+      "value": 2.423,
+      "unit": "tCO2/tcs",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A3 (corporate)",
+      "source": "JSW BRSR FY25-26, p. 353"
+    },
+    {
+      "material": "Steel",
+      "label": "SAIL ISPs Specific CO2",
+      "value": 2.53,
+      "unit": "tCO2/tcs",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A3 (corporate)",
+      "source": "SAIL CSR 2024-25, p. 69"
+    },
+    {
+      "material": "Steel",
+      "label": "Asia HRC Cradle-to-Gate (A1-A3)",
+      "value": 2.34,
+      "unit": "tCO2e/tfs",
+      "geography": "Asia Average",
+      "nature": "Proxy",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A1-A3 (finished)",
+      "source": "Hot-rolled-coil-Asia-Other.pdf, p. 3"
+    },
+    {
+      "material": "Steel",
+      "label": "Asia CRC Cradle-to-Gate (A1-A3)",
+      "value": 2.78,
+      "unit": "tCO2e/tfs",
+      "geography": "Asia Average",
+      "nature": "Proxy",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A1-A3 (finished)",
+      "source": "Cold-rolled-coil-Asia-Other.pdf, p. 3"
+    },
+    {
+      "material": "Steel",
+      "label": "Asia HDG Cradle-to-Gate (A1-A3)",
+      "value": 3.07,
+      "unit": "tCO2e/tfs",
+      "geography": "Asia Average",
+      "nature": "Proxy",
+      "functional_unit": "1 metric tonne (1,000 kg) crude steel (tcs) or finished coil (tfs)",
+      "boundary": "A1-A3 (finished)",
+      "source": "Hot-dip-galvanised-coil-Asia-Other.pdf, p. 3"
+    },
+    {
+      "material": "Aluminium (Wheel)",
+      "label": "Indian Grid Emission Factor (FY 2025-26)",
+      "value": 0.675,
+      "unit": "kg CO2/kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "boundary": "A3, B1-B7, C3",
+      "source": "https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234"
+    },
+    {
+      "material": "Aluminium (Wheel)",
+      "label": "Renewable PPA Electricity EF (Improved)",
+      "value": 0.04,
+      "unit": "kg CO2e/kWh",
+      "geography": "India",
+      "nature": "Estimated / scenario",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "boundary": "A3",
+      "source": "wheel_LCA_master_v2.xlsx"
+    },
+    {
+      "material": "Aluminium (Wheel)",
+      "label": "Foundry Natural Gas EF",
+      "value": 0.0561,
+      "unit": "kg CO2e/MJ",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "boundary": "A3",
+      "source": "India GHG Program / IPCC 2006"
+    },
+    {
+      "material": "Aluminium (Wheel)",
+      "label": "Road Freight HDV (>12 T) EF",
+      "value": 0.1068,
+      "unit": "kg CO2e/t-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "boundary": "A2, A4, C2",
+      "source": "India GHG Program (WRI/TERI 2015)"
+    },
+    {
+      "material": "Aluminium (Wheel)",
+      "label": "Rail Freight Electric Traction EF",
+      "value": 0.00996,
+      "unit": "kg CO2e/t-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim",
+      "boundary": "A2",
+      "source": "India GHG Program (WRI 2015)"
+    },
+    {
+      "material": "Copper",
+      "label": "India Grid Electricity (Weighted Average, FY25-26)",
+      "value": 0.675,
+      "unit": "kg CO2 / kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A3/A5",
+      "source": "CEA CO2 Baseline Database v22.0, p. 2"
+    },
+    {
+      "material": "Copper",
+      "label": "India Rail Freight (Material Transport)",
+      "value": 0.00996,
+      "unit": "kg CO2 / tonne-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A2/A4",
+      "source": "temp_files/rail_ef.pdf (p. 7)"
+    },
+    {
+      "material": "Copper",
+      "label": "India Road Freight HDV (>12 T)",
+      "value": 0.7375,
+      "unit": "kg CO2 / vehicle-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A2/A4",
+      "source": "temp_files/road_ef.pdf (p. 10)"
+    },
+    {
+      "material": "Copper",
+      "label": "Ocean Bulk Carrier (35,000-59,999 dwt)",
+      "value": 0.00577,
+      "unit": "kg CO2e / tonne-km",
+      "geography": "Global",
+      "nature": "Proxy",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A2",
+      "source": "UK DESNZ 2024 Freighting goods"
+    },
+    {
+      "material": "Copper",
+      "label": "Global Copper Cathode (99.99% Cu, Cradle-to-Gate)",
+      "value": 3.63801,
+      "unit": "kg CO2e / kg cathode",
+      "geography": "Global",
+      "nature": "Proxy",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A1-A3",
+      "source": "ICA LCA Global Summary 2026, Table 5"
+    },
+    {
+      "material": "Copper",
+      "label": "European Copper Wire Rod (37% Recycled)",
+      "value": 1.907,
+      "unit": "kg CO2e / kg rod",
+      "geography": "Europe",
+      "nature": "Proxy",
+      "functional_unit": "Battery-system copper; material-level factors and pathways",
+      "boundary": "A1-A3",
+      "source": "Aurubis EFD Wire Rod 2026, p. 2"
+    },
+    {
+      "material": "Graphite",
+      "label": "India Grid Electricity (CEA v22.0 FY25-26)",
+      "value": 0.675,
+      "unit": "kg CO2/kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A3",
+      "source": "https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234"
+    },
+    {
+      "material": "Graphite",
+      "label": "Indian Rail Freight (Material Transport)",
+      "value": 0.00996,
+      "unit": "kg CO2/t-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A2/A4",
+      "source": "https://indiaghgp.org/ (local: temp_files/rail_ef_summary.txt)"
+    },
+    {
+      "material": "Graphite",
+      "label": "Indian Road HDV (>12 T, 15 t payload)",
+      "value": 0.04916666666666667,
+      "unit": "kg CO2/t-km",
+      "geography": "India",
+      "nature": "Workbook-derived",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A2/A4",
+      "source": "https://indiaghgp.org/ (local: temp_files/road_ef_summary.txt)"
+    },
+    {
+      "material": "Graphite",
+      "label": "Ocean Container Ship Freight",
+      "value": 0.01614,
+      "unit": "kg CO2e/t-km",
+      "geography": "Global Maritime",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A2",
+      "source": "local: documents_downloaded/steel/ghg-conversion-factors-2024-full_set"
+    },
+    {
+      "material": "Graphite",
+      "label": "Ocean Bulk Carrier Freight",
+      "value": 0.00354,
+      "unit": "kg CO2e/t-km",
+      "geography": "Global Maritime",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A2",
+      "source": "local: documents_downloaded/steel/ghg-conversion-factors-2024-full_set"
+    },
+    {
+      "material": "Graphite",
+      "label": "Natural Graphite BAM (China Industrial)",
+      "value": 9.616,
+      "unit": "kg CO2e/kg NG BAM",
+      "geography": "China",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.mdpi.com/2313-0105/12/2/68"
+    },
+    {
+      "material": "Graphite",
+      "label": "Natural Graphite BAM (GREET 2023)",
+      "value": 6.39,
+      "unit": "kg CO2e/kg NG BAM",
+      "geography": "Global",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.osti.gov/servlets/purl/3008207"
+    },
+    {
+      "material": "Graphite",
+      "label": "Natural Graphite BAM (Québec Hydro)",
+      "value": 1.44,
+      "unit": "kg CO2e/kg NG BAM",
+      "geography": "Canada (Québec)",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.mdpi.com/2313-0105/12/2/68"
+    },
+    {
+      "material": "Graphite",
+      "label": "Synthetic Graphite BAM (China Grid)",
+      "value": 42.2,
+      "unit": "kg CO2e/kg SG BAM",
+      "geography": "China",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.osti.gov/servlets/purl/3008207"
+    },
+    {
+      "material": "Graphite",
+      "label": "Synthetic Graphite BAM (US Grid)",
+      "value": 29.7,
+      "unit": "kg CO2e/kg SG BAM",
+      "geography": "USA",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.osti.gov/servlets/purl/3008207"
+    },
+    {
+      "material": "Graphite",
+      "label": "Synthetic Graphite BAM (Nuclear Grid)",
+      "value": 8.8,
+      "unit": "kg CO2e/kg SG BAM",
+      "geography": "Nuclear Proxy",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "A1-A3",
+      "source": "https://www.osti.gov/servlets/purl/3008207"
+    },
+    {
+      "material": "Graphite",
+      "label": "Recycled Graphite (Hydrometallurgical)",
+      "value": 1.9,
+      "unit": "kg CO2e/kg Rec.",
+      "geography": "Global Proxy",
+      "nature": "Proxy",
+      "functional_unit": "1 kg natural or synthetic graphite battery anode material (BAM)",
+      "boundary": "C3",
+      "source": "https://www.osti.gov/servlets/purl/3008207"
+    },
+    {
+      "material": "Lithium",
+      "label": "GWP100 — Li2CO3 (AU Spodumene -> CN Coal)",
+      "value": 20.4,
+      "unit": "kg CO2e / kg Li2CO3",
+      "geography": "Australia -> China",
+      "nature": "Proxy",
+      "functional_unit": "1 kg lithium compound / pathway; not total battery-pack mass",
+      "boundary": "A1-A3",
+      "source": "OSTI 1868964 (Kelly et al. 2021, Table 6)"
+    },
+    {
+      "material": "Lithium",
+      "label": "GWP100 — Li2CO3 (Chile Brine, Process Alloc.)",
+      "value": 2.7,
+      "unit": "kg CO2e / kg Li2CO3",
+      "geography": "Chile",
+      "nature": "Proxy",
+      "functional_unit": "1 kg lithium compound / pathway; not total battery-pack mass",
+      "boundary": "A1-A3",
+      "source": "OSTI 1868964 (Kelly et al. 2021, Table 6)"
+    },
+    {
+      "material": "Lithium",
+      "label": "Indian Grid Electricity Emission Factor (CEA v22.0)",
+      "value": 0.675,
+      "unit": "kg CO2 / kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 kg lithium compound / pathway; not total battery-pack mass",
+      "boundary": "A5 / C3",
+      "source": "https://cea.nic.in/cdm-co2-baseline-view?lang=en&mappingId=234"
+    },
+    {
+      "material": "Plastic",
+      "label": "India Grid Electricity (FY 2025-26 Weighted Avg)",
+      "value": 0.675,
+      "unit": "kg CO2 / kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A3 / A5 / C3",
+      "source": "https://cea.nic.in/api/cdm-report-version/view-pdf/en/82"
+    },
+    {
+      "material": "Plastic",
+      "label": "India Road Freight HDV (>12 T Diesel)",
+      "value": 0.7375,
+      "unit": "kg CO2 / km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A2 / A4 / C2",
+      "source": "India GHG Program Road EF v1.0"
+    },
+    {
+      "material": "Plastic",
+      "label": "India Rail Freight (Material Transport)",
+      "value": 0.00996,
+      "unit": "kg CO2 / t-km",
+      "geography": "India",
+      "nature": "Verified secondary",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A2 / A4",
+      "source": "India GHG Program Rail EF (p. 8)"
+    },
+    {
+      "material": "Plastic",
+      "label": "Virgin PP Resin (Cross-regional avg)",
+      "value": 1.25,
+      "unit": "kg CO2e / kg",
+      "geography": "Global / China 1.29",
+      "nature": "Proxy",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A1",
+      "source": "NIST / GREET 2024"
+    },
+    {
+      "material": "Plastic",
+      "label": "Virgin HDPE Resin (Cross-regional avg)",
+      "value": 1.42,
+      "unit": "kg CO2e / kg",
+      "geography": "Global / China 1.52",
+      "nature": "Proxy",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A1",
+      "source": "NIST / GREET 2024"
+    },
+    {
+      "material": "Plastic",
+      "label": "Virgin LDPE Resin (Cross-regional avg)",
+      "value": 1.81,
+      "unit": "kg CO2e / kg",
+      "geography": "Global / China 1.95",
+      "nature": "Proxy",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A1",
+      "source": "NIST / GREET 2024"
+    },
+    {
+      "material": "Plastic",
+      "label": "Virgin PET Resin (PTA-route, China)",
+      "value": 1.92,
+      "unit": "kg CO2e / kg",
+      "geography": "China",
+      "nature": "Proxy",
+      "functional_unit": "1 kg of battery polymer resin/film at factory gate",
+      "boundary": "A1",
+      "source": "NIST / GREET 2024 Table 5"
+    },
+    {
+      "material": "Rubber",
+      "label": "Indian Electricity Grid (FY2025-26)",
+      "value": 0.675,
+      "unit": "kg CO2/kWh",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A3",
+      "source": "CEA CO2 Baseline Database v22.0 (0.6751 tCO2/MWh incl. imports/RES/captive)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Natural Rubber (Farm-gate excl. LUC)",
+      "value": 0.45,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / SE Asia",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Literature range 0.368-0.55 kgCO2e/kg"
+    },
+    {
+      "material": "Rubber",
+      "label": "Natural Rubber (Import incl. LUC)",
+      "value": 7.3,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / SE Asia",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Carbonfact / LUC sensitivity"
+    },
+    {
+      "material": "Rubber",
+      "label": "SBR (ESBR / SSBR)",
+      "value": 2.5,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Ecoinvent / Carbonfact (2.1-3.9 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "PBR / BR",
+      "value": 2.65,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Ecoinvent / lit (2.3-3.5 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Halobutyl Rubber (IIR / BIIR)",
+      "value": 3.1,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Ecoinvent / lit (2.5-4.0 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "PCBL Carbon Black (Scope 1+2)",
+      "value": 2.05,
+      "unit": "kg CO2e/kg",
+      "geography": "India (5 plants)",
+      "nature": "Source verified",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "PCBL IR 2025-26 (p. 327, Forvis Mazars assured)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Birla Carbon (Cradle-to-Gate Global)",
+      "value": 2.77,
+      "unit": "kg CO2e/kg",
+      "geography": "Global Weighted Avg",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Birla Carbon Footprint Statement (3rd-party verified)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Precipitated Silica (HDS)",
+      "value": 2.4,
+      "unit": "kg CO2e/kg",
+      "geography": "Global",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Literature range 1.5-7.3 kgCO2e/kg"
+    },
+    {
+      "material": "Rubber",
+      "label": "Steel Tyre Cord (BF-BOF Proxy)",
+      "value": 2.4,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "BF-BOF wire rod + drawing (2.0-2.4 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Steel Tyre Cord (EAF Scrap Proxy)",
+      "value": 0.7,
+      "unit": "kg CO2e/kg",
+      "geography": "Global / Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "EAF wire rod + drawing (0.36-0.6 + drawing)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Textile Cord (Nylon 6 / PET)",
+      "value": 8.0,
+      "unit": "kg CO2e/kg",
+      "geography": "Europe",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "PlasticsEurope Nylon 6 (7.0-9.5 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "Process Oil (TDAE / MES)",
+      "value": 1.1,
+      "unit": "kg CO2e/kg",
+      "geography": "Global",
+      "nature": "Proxy",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "Refinery base oil proxy (0.8-1.4 range)"
+    },
+    {
+      "material": "Rubber",
+      "label": "NOCIL Rubber Chemicals (Scope 1+2)",
+      "value": 2.13,
+      "unit": "kg CO2e/kg",
+      "geography": "India (Dahej, Navi Mumbai)",
+      "nature": "Source verified",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A1",
+      "source": "NOCIL BRSR 2024-25 (p. 163, TUV SUD assured)"
+    },
+    {
+      "material": "Rubber",
+      "label": "JK Tyre Manufacturing (Scope 1+2)",
+      "value": 0.5486,
+      "unit": "kg CO2e/kg",
+      "geography": "India",
+      "nature": "Source verified",
+      "functional_unit": "1 kg tyre material input; tyre BOM remains unverified",
+      "boundary": "A3",
+      "source": "JK Tyre BRSR 2024-25 (p. 198, BSI assured)"
+    }
+  ],
+  "stage_data": [],
+  "tyre_composition": [],
+  "industry": [],
+  "notes": [
+    "Values retain workbook units and boundaries.",
+    "CO2-only and CO2e values are not combined or relabelled.",
+    "Formula cells that depend on workbook references are not treated as numeric unless independently calculated.",
+    "Missing and assumption-based inputs remain explicitly labelled."
+  ]
+}

@@ -1,20 +1,63 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pathlib import Path
 from typing import Optional
 import openpyxl, json, re, shutil, uuid, datetime, csv
-from lca_data import load_all_data, build_overview_payload, build_insights, val, read_sheet, wheel_scenario_calcs
+from database import db_manager, DatabaseUnavailableError
+from repositories import LcaRepository
+from lca_data import load_all_data, build_overview_payload, build_insights, val, wheel_scenario_calcs
 
 ROOT = Path(__file__).parent
 DATA = ROOT / 'data'
-app = FastAPI(title='Belyy Prizrak LCA API', version='0.2.0')
-app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
 
-DATASET = load_all_data()
-MATERIALS = DATASET['materials']
-OVERVIEW = build_overview_payload(DATASET)
-INSIGHTS = build_insights(DATASET)
+_STATE: dict = {
+    'repository': None,
+    'dataset': None,
+    'materials': [],
+    'overview': {'components': [], 'wheel_lca': {}, 'material_component_links': []},
+    'insights': {},
+    'db_error': None,
+}
+
+
+def init_app_data(repository: LcaRepository | None = None) -> None:
+    """Load LCA dataset from MongoDB into memory. Never falls back to Excel."""
+    try:
+        if repository is None:
+            db_manager.ping()
+            repository = LcaRepository(db_manager.lca_records, db_manager.materials)
+        dataset = load_all_data(repository)
+        _STATE['repository'] = repository
+        _STATE['dataset'] = dataset
+        _STATE['materials'] = dataset['materials']
+        _STATE['overview'] = build_overview_payload(dataset)
+        _STATE['insights'] = build_insights(dataset)
+        _STATE['db_error'] = None
+    except DatabaseUnavailableError as exc:
+        _STATE['db_error'] = str(exc)
+        _STATE['dataset'] = None
+        _STATE['materials'] = []
+
+
+def _require_ready():
+    if _STATE['db_error'] or _STATE['dataset'] is None:
+        raise HTTPException(
+            status_code=503,
+            detail=_STATE['db_error'] or 'MongoDB dataset is not initialized.',
+        )
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_app_data()
+    yield
+    db_manager.close()
+
+
+app = FastAPI(title='Belyy Prizrak LCA API', version='0.2.0', lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, allow_methods=['*'], allow_headers=['*'])
 
 class CalcRequest(BaseModel):
     material: str
@@ -35,37 +78,53 @@ class WheelCalcRequest(BaseModel):
 
 @app.get('/api/health')
 def health():
+    if _STATE['db_error'] or _STATE['dataset'] is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                'status': 'unhealthy',
+                'service': 'Belyy Prizrak LCA API',
+                'database': 'unavailable',
+                'error': _STATE['db_error'] or 'Dataset not loaded',
+            },
+        )
     return {
         'status': 'ok',
         'service': 'Belyy Prizrak LCA API',
-        'materials_loaded': len(MATERIALS),
-        'components_tracked': len(OVERVIEW.get('components', [])),
+        'database': 'connected',
+        'materials_loaded': len(_STATE['materials']),
+        'components_tracked': len(_STATE['overview'].get('components', [])),
     }
 
 @app.get('/api/materials')
 def materials():
-    return MATERIALS
+    _require_ready()
+    return _STATE['materials']
 
 @app.get('/api/overview')
 def overview():
-    return OVERVIEW
+    _require_ready()
+    return _STATE['overview']
 
 @app.get('/api/components')
 def components():
+    _require_ready()
     return {
-        'components': OVERVIEW.get('components', []),
-        'wheel_lca': OVERVIEW.get('wheel_lca', {}),
-        'material_component_links': OVERVIEW.get('material_component_links', []),
+        'components': _STATE['overview'].get('components', []),
+        'wheel_lca': _STATE['overview'].get('wheel_lca', {}),
+        'material_component_links': _STATE['overview'].get('material_component_links', []),
     }
 
 @app.get('/api/insights')
 def insights():
-    return INSIGHTS
+    _require_ready()
+    return _STATE['insights']
 
 @app.get('/api/industry')
 def industry():
+    _require_ready()
     rows=[]
-    for m in MATERIALS:
+    for m in _STATE['materials']:
         for r in m.get('supply_chain', []):
             name=str(r.get('Parameter_Name', r.get('Parameter name', '')))
             if any(x in name.lower() for x in ['capacity','producer','facility','production']):
@@ -89,7 +148,8 @@ def industry():
 
 @app.post('/api/calculate')
 def calculate(req: CalcRequest):
-    material=next((m for m in MATERIALS if m['name']==req.material),None)
+    _require_ready()
+    material=next((m for m in _STATE['materials'] if m['name']==req.material),None)
     if not material: raise HTTPException(404,'Material not found in uploaded datasets')
     factor=next((f for f in material['factors'] if f['name']==req.factor_name),None)
     if not factor: raise HTTPException(404,'Emission factor not found. Select a factor from the material dataset.')
@@ -115,11 +175,15 @@ def calculate(req: CalcRequest):
 
 @app.post('/api/calculate/wheel')
 def calculate_wheel(req: WheelCalcRequest):
-    wheel=DATASET.get('wheel')
+    _require_ready()
+    if req.eol_method not in {'cut_off', 'avoided_burden'}:
+        raise HTTPException(400, "eol_method must be 'cut_off' or 'avoided_burden'")
+    wheel=_STATE['dataset'].get('wheel')
     if not wheel: raise HTTPException(404,'Aluminium wheel dataset is not available')
-    workbook=DATA/'aluminum_LCA_master_v2.xlsx'
     sheet_names=['02_SPECIFICATION','03_COMPONENT_BOM','05_RAW_MATERIAL_LCI','06_PROCESSING_LCI','07_TRANSPORT_LCI','08_EMISSION_FACTORS','09_USE_PHASE','10_RECYCLING_EOL']
-    sheets={s:read_sheet(workbook,s) for s in sheet_names}
+    sheets=_STATE['repository'].get_all_sheets_for_material(sheet_names, source_workbook='aluminum_LCA_master_v2.xlsx')
+    if not any(sheets.values()):
+        raise HTTPException(404, 'Aluminium wheel records not found in MongoDB')
     calc=wheel_scenario_calcs(sheets,req.scrap_blend,req.grid_ef_kg_per_kwh,req.primary_ef_kg_per_kg)
     baseline=wheel_scenario_calcs(sheets,0.0,0.675)
     module_d=None
@@ -147,7 +211,7 @@ def calculate_wheel(req: WheelCalcRequest):
         'baseline_cradle_to_gate_kgco2e':round(baseline['ctg'],4),
         'reduction_vs_baseline_pct':round((baseline['ctg']-calc['ctg'])/baseline['ctg']*100,2) if baseline['ctg'] else None,
         'use_phase_note':'Workbook use-phase result is reported as kg CO2 (not CO2e); it is displayed separately and must not be combined with CO2e stages without a common GWP basis.',
-        'source':'aluminum_LCA_master_v2.xlsx; calculation steps independently evaluated from workbook input sheets. Formula cells with external references are not read from blank cached results.'
+        'source':'MongoDB (green_auto_lca / aluminum_LCA_master_v2.xlsx); calculation steps independently evaluated from stored input sheets. Formula cells with external references are not read from blank cached results.'
     }
 
 def extract_preview(path: Path, suffix: str):

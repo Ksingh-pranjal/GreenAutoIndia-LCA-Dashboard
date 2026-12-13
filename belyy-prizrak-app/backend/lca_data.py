@@ -1,10 +1,14 @@
 from __future__ import annotations
-from pathlib import Path
 from typing import Any
-import ast, operator, re, openpyxl
+import ast, operator
 
-ROOT = Path(__file__).parent
-DATA = ROOT / "data"
+ALL_SHEETS = [
+    "01_SCOPE", "02_SPECIFICATION", "03_COMPONENT_BOM", "04_SUPPLY_CHAIN",
+    "05_RAW_MATERIAL_LCI", "06_PROCESSING_LCI", "07_TRANSPORT_LCI",
+    "08_EMISSION_FACTORS", "09_USE_PHASE", "10_RECYCLING_EOL",
+    "11_SOURCE_REGISTER", "12_ASSUMPTIONS", "13_DATA_GAPS",
+    "14_SCENARIOS", "15_CALCULATION_ENGINE", "16_RESULTS",
+]
 
 SPECS = [
     ("Steel", "steel_LCA_master.xlsx", "1 metric tonne crude steel (tcs) or finished coil (tfs) — separate bases"),
@@ -51,27 +55,7 @@ def eval_simple_formula(s):
     try: return float(_eval_node(ast.parse(s[1:],mode="eval")))
     except Exception: return None
 
-def read_sheet(path: Path, sheet: str) -> list[dict[str, Any]]:
-    if not path.exists(): return []
-    wb=openpyxl.load_workbook(path,data_only=False,read_only=True)
-    if sheet not in wb.sheetnames: wb.close(); return []
-    ws=wb[sheet]
-    rows=list(ws.iter_rows(values_only=True)); wb.close()
-    if not rows: return []
-    header_idx=0
-    for i,row in enumerate(rows[:6]):
-        cells=[str(x).strip().lower() for x in row if x is not None]
-        if any(x in {"unique id","unique_id","unique_id","parameter name","parameter_name","source id","scenario id","calc id","formula id"} for x in cells):
-            header_idx=i; break
-        if len(cells)>=3 and any("parameter" in x for x in cells):
-            header_idx=i; break
-    headers=[str(x).strip() if x is not None else f"Column {j+1}" for j,x in enumerate(rows[header_idx])]
-    out=[]
-    for row in rows[header_idx+1:]:
-        if not any(x is not None for x in row): continue
-        d={headers[i]:val(row[i]) for i in range(min(len(headers),len(row))) if headers[i]}
-        if any(v is not None for v in d.values()): out.append(d)
-    return out
+# Sheet reading is now handled by LcaRepository (MongoDB).
 
 def pick(d: dict, *names, default=None):
     lower={str(k).strip().lower():v for k,v in d.items()}
@@ -96,16 +80,8 @@ def _first_matching(rows, terms):
             return pick(r,"Value",default=None)
     return None
 
-def load_material(name, filename, fallback_fu):
-    path=DATA/filename
-    if not path.exists(): return None
-    sheets={s:read_sheet(path,s) for s in [
-        "01_SCOPE","02_SPECIFICATION","03_COMPONENT_BOM","04_SUPPLY_CHAIN",
-        "05_RAW_MATERIAL_LCI","06_PROCESSING_LCI","07_TRANSPORT_LCI",
-        "08_EMISSION_FACTORS","09_USE_PHASE","10_RECYCLING_EOL",
-        "11_SOURCE_REGISTER","12_ASSUMPTIONS","13_DATA_GAPS",
-        "14_SCENARIOS","15_CALCULATION_ENGINE","16_RESULTS"
-    ]}
+def load_material_from_sheets(name: str, filename: str, fallback_fu: str, sheets: dict[str, list[dict[str, Any]]]):
+    if not any(sheets.values()): return None
     scope=sheets["01_SCOPE"]
     fu=_first_matching(scope,["functional unit","declared unit","reference flow","material-level"]) or fallback_fu
     factor_options=[]
@@ -234,10 +210,13 @@ def wheel_scenario_calcs(sheets,scrap=0.0,grid=0.675,primary_ef=None):
     c=c2+c3+c4
     return {"raw":raw,"a2":a2,"a3":a3,"a4":a4,"a5":a5,"b":b,"c":c,"ctg":raw+a2+a3+a4+a5,"ctgr":raw+a2+a3+a4+a5+b+c,"gross_kg":gross,"mass_kg":mass,"use_kwh":use_kwh}
 
-def load_all_data():
+def load_all_data(repository=None):
+    if repository is None:
+        raise ValueError("A MongoDB LcaRepository instance is required to load LCA data.")
     materials=[]
     for name,filename,fu in SPECS:
-        m=load_material(name,filename,fu)
+        sheets=repository.get_all_sheets_for_material(ALL_SHEETS, source_workbook=filename)
+        m=load_material_from_sheets(name,filename,fu,sheets)
         if m: materials.append(m)
     by={m["name"]:m for m in materials}
     return {"materials":materials,"steel":by.get("Steel"),"wheel":by.get("Aluminium (Wheel)")}
