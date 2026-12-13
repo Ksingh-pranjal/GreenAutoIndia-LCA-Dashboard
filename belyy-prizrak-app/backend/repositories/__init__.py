@@ -1,3 +1,3 @@
-from .lca_repository import LcaRepository, bson_to_json_safe
+from .lca_repository import ExcelLcaRepository, LcaRepository, bson_to_json_safe
 
-__all__ = ["LcaRepository", "bson_to_json_safe"]
+__all__ = ["ExcelLcaRepository", "LcaRepository", "bson_to_json_safe"]

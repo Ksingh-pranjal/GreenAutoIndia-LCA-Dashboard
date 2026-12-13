@@ -1,16 +1,18 @@
 import React, {useEffect, useMemo, useState} from 'react';
 import {createRoot} from 'react-dom/client';
-import {LayoutDashboard, Workflow, Calculator, Factory, FileUp, Search, Bell, ChevronDown, ArrowUpRight, Leaf, Database, ShieldCheck, Info, Download, RefreshCw, Menu, X, CheckCircle2, AlertTriangle, FileText, UploadCloud, ChartNoAxesCombined, CarFront, BatteryCharging, CircleDot, ArrowRight, ExternalLink} from 'lucide-react';
+import {LayoutDashboard, Workflow, Calculator, Factory, FileUp, Search, Bell, ChevronDown, ArrowUpRight, Leaf, Database, ShieldCheck, Info, Download, RefreshCw, Menu, X, CheckCircle2, AlertTriangle, FileText, UploadCloud, ChartNoAxesCombined, CarFront, BatteryCharging, CircleDot, ArrowRight, ExternalLink, Scale} from 'lucide-react';
 import {ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid, PieChart, Pie, Cell, Legend, RadialBarChart, RadialBar} from 'recharts';
 import {OverviewVisualizations} from './components/OverviewSection.jsx';
 import {SteelExplorerDetails, WheelExplorerDetails} from './components/ExplorerExtras.jsx';
 import {ComponentCalculator} from './components/WheelCalculator.jsx';
+import {ComparatorPage} from './components/ComparatorPage.jsx';
 import './style.css';
 
 const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 const nav = [
  {id:'overview',label:'Overview',icon:LayoutDashboard},
  {id:'explorer',label:'LCA Explorer',icon:Workflow},
+ {id:'comparator',label:'Comparator',icon:Scale},
  {id:'calculator',label:'Calculation Engine',icon:Calculator},
  {id:'industry',label:'Indian Industry Database',icon:Factory},
  {id:'reports',label:'Report Updation Engine',icon:FileUp},
@@ -21,7 +23,7 @@ const shortLabel=(v,max=23)=>String(v??'').length>max?String(v).slice(0,max-1)+'
 
 function App(){
  const [page,setPage]=useState('overview'); const [materials,setMaterials]=useState([]); const [industry,setIndustry]=useState([]); const [insights,setInsights]=useState({materials:[],gwp_comparison:[],tyre_composition:[],industry:[],notes:[]}); const [overview,setOverview]=useState(null); const [apiStatus,setApiStatus]=useState('checking'); const [mobile,setMobile]=useState(false); const [showDeclaration,setShowDeclaration]=useState(!localStorage.getItem('bp-declaration-accepted'));  const [declarationChecked,setDeclarationChecked]=useState(false);
- useEffect(()=>{Promise.all([fetch(API+'/api/materials').then(r=>r.json()),fetch(API+'/api/industry').then(r=>r.json()),fetch(API+'/api/health').then(r=>r.json()),fetch(API+'/api/insights').then(r=>r.json()),fetch(API+'/api/overview').then(r=>r.json())]).then(([m,i,h,x,o])=>{setMaterials(m);setIndustry(i);setInsights(x);setOverview(o);setApiStatus(h.status==='ok'?'online':'offline')}).catch(()=>setApiStatus('offline'))},[]);
+ useEffect(()=>{const fetchJson=url=>fetch(url).then(r=>{if(!r.ok)throw new Error(`HTTP ${r.status}`);return r.json()});Promise.all([fetchJson(API+'/api/materials'),fetchJson(API+'/api/industry'),fetchJson(API+'/api/health'),fetchJson(API+'/api/insights'),fetchJson(API+'/api/overview')]).then(([m,i,h,x,o])=>{setMaterials(Array.isArray(m)?m:[]);setIndustry(Array.isArray(i)?i:[]);setInsights(x||{materials:[],gwp_comparison:[],tyre_composition:[],industry:[],notes:[]});setOverview(o);setApiStatus(h?.status==='ok'?'online':'offline')}).catch(()=>setApiStatus('offline'))},[]);
  const active=nav.find(n=>n.id===page)||nav[0];
  const accept=()=>{localStorage.setItem('bp-declaration-accepted','yes');setShowDeclaration(false)};
  return <div className="app-shell">
@@ -29,6 +31,7 @@ function App(){
   <main className="main-wrap"><div className="page-heading"><div><div className="eyebrow">BELYY PRIZRAK <span>/</span> {active.label.toUpperCase()}</div><h1>{active.label}</h1><p>{pageDescription(page)}</p></div><div className="heading-meta"><span className="tag"><ShieldCheck size={14}/> Prototype workspace</span><span className="date-label">13 DEC 2026</span></div></div>
    {page==='overview'&&<Overview materials={materials} insights={insights} overview={overview} onNavigate={setPage}/>}
    {page==='explorer'&&<Explorer materials={materials} insights={insights}/>} 
+   {page==='comparator'&&<ComparatorPage apiUrl={API}/>}
    {page==='calculator'&&<CalculatorPage materials={materials} components={overview?.components||[]}/>}
    {page==='industry'&&<Industry rows={industry} insights={insights} materials={materials}/>}
    {page==='reports'&&<Reports/>}
@@ -37,7 +40,7 @@ function App(){
   {showDeclaration&&<div className="modal-backdrop"><div className="declaration-modal"><div className="modal-mark"><img src="/logo.png"/></div><div className="eyebrow">IMPORTANT · USER DECLARATION</div><h2>Before you proceed</h2><p className="modal-intro">Please review and acknowledge the following declaration before accessing the Belyy Prizrak LCA workspace.</p><div className="declaration-copy"><p>This platform is a research and decision-support prototype developed for India-specific automotive Life Cycle Assessment (LCA).</p><ul><li>Displayed values are based on the currently available datasets, references, assumptions and selected system boundaries.</li><li>Some material pathways use international proxy data where India-specific primary data is unavailable.</li><li>Results are indicative and must not be treated as independently verified environmental product declarations, regulatory certification or procurement advice.</li><li>Missing, assumed and proxy data must remain clearly identified. Uploading a report does not automatically approve or modify the database.</li></ul><p>Users are responsible for reviewing functional units, data quality, source references, allocation methods and calculation assumptions before using results in formal decisions.</p></div><label className="acknowledge"><input type="checkbox" checked={declarationChecked} onChange={e=>setDeclarationChecked(e.target.checked)}/><span>I have read and understood this declaration and wish to continue.</span></label><button id="accept-btn" className="btn primary full" disabled={!declarationChecked} onClick={accept}>Acknowledge & continue <ArrowRight size={16}/></button><div className="modal-foot">Belyy Prizrak · Research prototype</div></div></div>}
  </div>
 }
-function pageDescription(p){return ({overview:'A consolidated view of material datasets, lifecycle coverage and project readiness.',explorer:'Explore material pathways, source-backed emission factors and available lifecycle inventory.',calculator:'Run transparent, parameter-driven component calculations using the uploaded material datasets.',industry:'Explore Indian producers, facilities, manufacturing routes and supply-chain context.',reports:'Upload source documents, inspect the review queue and retain human approval over dataset updates.'})[p]}
+function pageDescription(p){return ({overview:'A consolidated view of material datasets, lifecycle coverage and project readiness.',explorer:'Explore material pathways, source-backed emission factors and available lifecycle inventory.',comparator:'Compare environmental impact across alternative material sourcing, manufacturing and lifecycle pathways.',calculator:'Run transparent, parameter-driven component calculations using the uploaded material datasets.',industry:'Explore Indian producers, facilities, manufacturing routes and supply-chain context.',reports:'Upload source documents, inspect the review queue and retain human approval over dataset updates.'})[p]}
 function PageTitle({kicker,title,desc,action}){return <div className="section-title"><div><div className="eyebrow">{kicker}</div><h2>{title}</h2>{desc&&<p>{desc}</p>}</div>{action}</div>}
 function Overview({materials,insights,overview,onNavigate}){
  const totalRecords=materials.reduce((sum,m)=>sum+(m.record_count||0),0);

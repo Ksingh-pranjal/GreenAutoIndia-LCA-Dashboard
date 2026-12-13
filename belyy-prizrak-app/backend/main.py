@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Optional
 import openpyxl, json, re, shutil, uuid, datetime, csv
 from database import db_manager, DatabaseUnavailableError
-from repositories import LcaRepository
+from repositories import ExcelLcaRepository, LcaRepository
 from lca_data import load_all_data, build_overview_payload, build_insights, val, wheel_scenario_calcs
+from lca_engine import build_auto_pathways, calculate_pathway
 
 ROOT = Path(__file__).parent
 DATA = ROOT / 'data'
@@ -18,34 +19,46 @@ _STATE: dict = {
     'materials': [],
     'overview': {'components': [], 'wheel_lca': {}, 'material_component_links': []},
     'insights': {},
+    'comparator': None,
     'db_error': None,
+    'data_source': 'mongodb',
 }
 
 
-def init_app_data(repository: LcaRepository | None = None) -> None:
-    """Load LCA dataset from MongoDB into memory. Never falls back to Excel."""
-    try:
-        if repository is None:
+def init_app_data(repository: LcaRepository | ExcelLcaRepository | None = None) -> None:
+    """Load LCA dataset from MongoDB into memory, falling back to local Excel workbooks if MongoDB is unreachable."""
+    data_source = 'mongodb'
+    db_error = None
+    if repository is None:
+        try:
             db_manager.ping()
             repository = LcaRepository(db_manager.lca_records, db_manager.materials)
+        except DatabaseUnavailableError as exc:
+            db_error = str(exc)
+            data_source = 'local_excel_fallback'
+            repository = ExcelLcaRepository(DATA)
+            print(f"[WARN] {db_error}. Falling back to local Excel workbooks in {DATA}.")
+    try:
         dataset = load_all_data(repository)
         _STATE['repository'] = repository
         _STATE['dataset'] = dataset
         _STATE['materials'] = dataset['materials']
         _STATE['overview'] = build_overview_payload(dataset)
         _STATE['insights'] = build_insights(dataset)
-        _STATE['db_error'] = None
-    except DatabaseUnavailableError as exc:
+        _STATE['comparator'] = build_auto_pathways(repository)
+        _STATE['db_error'] = db_error
+        _STATE['data_source'] = data_source
+    except Exception as exc:
         _STATE['db_error'] = str(exc)
         _STATE['dataset'] = None
         _STATE['materials'] = []
 
 
 def _require_ready():
-    if _STATE['db_error'] or _STATE['dataset'] is None:
+    if _STATE['dataset'] is None:
         raise HTTPException(
             status_code=503,
-            detail=_STATE['db_error'] or 'MongoDB dataset is not initialized.',
+            detail=_STATE['db_error'] or 'LCA dataset is not initialized.',
         )
 
 
@@ -76,9 +89,14 @@ class WheelCalcRequest(BaseModel):
     grid_ef_kg_per_kwh: float = Field(default=0.675, ge=0)
     eol_method: str = Field(default='cut_off')
 
+class ComparatorCalcRequest(BaseModel):
+    pathway_id: str = Field(default='custom_a')
+    label: str = Field(default='Custom Path')
+    config: dict = Field(default_factory=dict)
+
 @app.get('/api/health')
 def health():
-    if _STATE['db_error'] or _STATE['dataset'] is None:
+    if _STATE['dataset'] is None:
         raise HTTPException(
             status_code=503,
             detail={
@@ -88,13 +106,16 @@ def health():
                 'error': _STATE['db_error'] or 'Dataset not loaded',
             },
         )
-    return {
+    payload = {
         'status': 'ok',
         'service': 'Belyy Prizrak LCA API',
-        'database': 'connected',
+        'database': 'connected' if _STATE.get('data_source') == 'mongodb' else _STATE.get('data_source', 'connected'),
         'materials_loaded': len(_STATE['materials']),
         'components_tracked': len(_STATE['overview'].get('components', [])),
     }
+    if _STATE.get('db_error'):
+        payload['warning'] = _STATE['db_error']
+    return payload
 
 @app.get('/api/materials')
 def materials():
@@ -119,6 +140,36 @@ def components():
 def insights():
     _require_ready()
     return _STATE['insights']
+
+@app.get('/api/comparator')
+def comparator():
+    _require_ready()
+    if _STATE.get('comparator') is None:
+        _STATE['comparator'] = build_auto_pathways(_STATE['repository'])
+    return _STATE['comparator']
+
+@app.post('/api/comparator/calculate')
+def comparator_calculate(req: ComparatorCalcRequest):
+    _require_ready()
+    return calculate_pathway(
+        _STATE['repository'],
+        req.config,
+        pathway_id=req.pathway_id,
+        label=req.label,
+    )
+
+@app.post('/api/data/reload')
+def reload_data():
+    repo = _STATE.get('repository')
+    if repo is not None and hasattr(repo, 'reload'):
+        repo.reload()
+    init_app_data()
+    _require_ready()
+    return {
+        'status': 'reloaded',
+        'data_source': _STATE.get('data_source'),
+        'materials_loaded': len(_STATE['materials']),
+    }
 
 @app.get('/api/industry')
 def industry():

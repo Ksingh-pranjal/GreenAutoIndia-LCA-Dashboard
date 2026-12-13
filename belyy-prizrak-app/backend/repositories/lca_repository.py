@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import datetime
 from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
+import openpyxl
 from bson import Decimal128, ObjectId
 
 
@@ -110,3 +112,62 @@ class LcaRepository:
             if sh in grouped:
                 grouped[sh].append(self._reconstruct_row(doc))
         return grouped
+
+
+class ExcelLcaRepository:
+    """Fallback repository that reads LCA sheets directly from local Excel workbooks."""
+
+    def __init__(self, data_dir: Path | str) -> None:
+        self._data_dir = Path(data_dir)
+        self._cache: dict[str, dict[str, list[dict[str, Any]]]] = {}
+
+    def reload(self) -> None:
+        """Clear cached workbooks so updated Excel files are re-read on next access."""
+        self._cache.clear()
+
+    def _load_workbook(self, source_workbook: str) -> dict[str, list[dict[str, Any]]]:
+        if source_workbook in self._cache:
+            return self._cache[source_workbook]
+        path = self._data_dir / source_workbook
+        sheets: dict[str, list[dict[str, Any]]] = {}
+        if not path.exists():
+            self._cache[source_workbook] = sheets
+            return sheets
+        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+        try:
+            for sheet_name in wb.sheetnames:
+                ws = wb[sheet_name]
+                rows_iter = ws.iter_rows(values_only=True)
+                header_row = next(rows_iter, None)
+                if not header_row:
+                    sheets[sheet_name] = []
+                    continue
+                headers = [
+                    str(h).strip() if h is not None and str(h).strip() else f"col_{idx}"
+                    for idx, h in enumerate(header_row)
+                ]
+                parsed: list[dict[str, Any]] = []
+                for raw_row in rows_iter:
+                    if not any(cell is not None and str(cell).strip() != "" for cell in raw_row):
+                        continue
+                    row_dict = {
+                        headers[idx]: bson_to_json_safe(raw_row[idx] if idx < len(raw_row) else None)
+                        for idx in range(len(headers))
+                    }
+                    parsed.append(row_dict)
+                sheets[sheet_name] = parsed
+        finally:
+            wb.close()
+        self._cache[source_workbook] = sheets
+        return sheets
+
+    def get_all_sheets_for_material(
+        self,
+        sheet_names: list[str],
+        material_code: str | None = None,
+        source_workbook: str | None = None,
+    ) -> dict[str, list[dict[str, Any]]]:
+        if not source_workbook:
+            return {s: [] for s in sheet_names}
+        wb_sheets = self._load_workbook(source_workbook)
+        return {s: list(wb_sheets.get(s, [])) for s in sheet_names}
