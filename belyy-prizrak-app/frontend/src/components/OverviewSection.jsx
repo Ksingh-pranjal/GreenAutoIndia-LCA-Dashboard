@@ -46,11 +46,11 @@ function WheelTooltip({ active, payload, label }) {
       <b>{row?.scenario || label}</b>
       <div className="tt-row">
         <span>Cradle-to-Gate GHG:</span>
-        <strong>{Number(row?.cradle_to_gate_ghg_kgco2e).toFixed(2)} kg CO₂e/wheel</strong>
+        <strong>{Number(row?.cradle_to_gate_ghg_kgco2e).toFixed(2)} kg CO₂e / 4 rims</strong>
       </div>
       <div className="tt-row">
         <span>Embodied Energy:</span>
-        <strong>{Number(row?.cradle_to_gate_energy_mj).toFixed(1)} MJ</strong>
+        <strong>{row?.cradle_to_gate_energy_mj == null ? 'Not reported' : `${Number(row.cradle_to_gate_energy_mj).toFixed(1)} MJ`}</strong>
       </div>
       <div className="tt-row">
         <span>Reduction vs Baseline:</span>
@@ -97,9 +97,22 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
     components = [],
     material_component_links = [],
     wheel_lca = {},
+    benchmark_factors = [],
   } = overview;
 
-  const perKgMaterials = material_lifecycle.filter((m) => m.is_comparable_per_kg);
+  const benchmarkGroups = Object.values(benchmark_factors.reduce((acc, row) => {
+    const key = `${row.unit}||${row.gwp_basis}`;
+    (acc[key] ??= { unit: row.unit, basis: row.gwp_basis, rows: [] }).rows.push(row);
+    return acc;
+  }, {})).sort((a, b) => b.rows.length - a.rows.length);
+  const benchmarkGroup = benchmarkGroups[0];
+  const benchmarkRows = benchmarkGroup
+    ? Object.values(benchmarkGroup.rows.reduce((acc, row) => {
+        const prev = acc[row.material];
+        if (!prev || Math.abs(Number(row.value)) > Math.abs(Number(prev.value))) acc[row.material] = row;
+        return acc;
+      }, {}))
+    : [];
 
   const wheelScenarios = (wheel_lca?.scenarios || []).map((s) => ({
     ...s,
@@ -111,12 +124,14 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
       .replace('Combined Improved Scenario', 'Combined'),
   }));
 
-  const wheelStagePie = [
-    { name: 'Raw Material', value: 232.47, color: PALETTE.orange },
-    { name: 'Manufacturing', value: 33.99, color: PALETTE.blue },
-    { name: 'Transport', value: 0.92, color: PALETTE.teal },
-    { name: 'EoL (Cut-off)', value: 0.36, color: PALETTE.yellow },
-  ];
+  const wheelStagePie = (wheel_lca?.stage_breakdown || [])
+    .filter((s) => /^A[1-5]/.test(String(s.stage || '')))
+    .map((s, idx) => ({
+      name: s.stage,
+      value: Number(s.base_cutoff || 0),
+      color: SERIES_COLORS[idx % SERIES_COLORS.length],
+    }))
+    .filter((s) => s.value > 0);
 
   const componentReadinessRadial = [
     { name: 'Wheel', score: 100, fill: PALETTE.teal, status: 'Complete' },
@@ -141,40 +156,36 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
         <section className="panel">
           <div className="section-title">
             <div>
-              <div className="eyebrow">VISUALIZATION 01 · PER-KG MATERIAL BENCHMARKS</div>
-              <h2>Material-wise Lifecycle Emissions</h2>
-              <p>Source-specific units · Raw material, processing, manufacturing, transport & EoL where available</p>
+              <div className="eyebrow">VISUALIZATION 01 · SOURCE-UNIT BENCHMARKS</div>
+              <h2>Material Emission-Factor Comparison</h2>
+              <p>Only factors sharing the same reported unit and CO₂ / CO₂e basis appear together. This is a factor comparison, not a full lifecycle total.</p>
             </div>
-            <span className="tag">6 per-kg + 1 wheel dataset</span>
+            <span className="tag">{benchmarkGroup ? `${benchmarkGroup.rows.length} source records` : 'No comparable factors'}</span>
           </div>
-          <div className="chart-wrap" style={{ height: 300 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={perKgMaterials}
-                layout="vertical"
-                margin={{ top: 4, right: 24, left: 10, bottom: 4 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edf0f5" />
-                <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} unit=" kg" />
-                <YAxis type="category" dataKey="material" width={74} tick={{ fontSize: 11, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} tickLine={false} />
-                <Tooltip content={<MaterialTooltip />} cursor={{ fill: '#f8fafc' }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar dataKey="raw_material" name="Raw Material" fill={PALETTE.blue} radius={[0, 4, 4, 0]} barSize={10} />
-                <Bar dataKey="processing" name="Processing / Coil" fill={PALETTE.teal} radius={[0, 4, 4, 0]} barSize={10} />
-                <Bar dataKey="manufacturing" name="Manufacturing" fill={PALETTE.orange} radius={[0, 4, 4, 0]} barSize={10} />
-                <Bar dataKey="transportation" name="Transportation" fill={PALETTE.yellow} radius={[0, 4, 4, 0]} barSize={10} />
-                <Bar dataKey="end_of_life" name="End-of-life / Module D" fill={PALETTE.navy} radius={[0, 4, 4, 0]} barSize={10} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
+          {benchmarkGroup ? <>
+            <div className="impact-chart-heading"><h3>{benchmarkGroup.unit}</h3><span>{benchmarkGroup.basis} · {benchmarkRows.length} material pathways</span></div>
+            <div className="chart-wrap" style={{ height: 300 }}>
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={benchmarkRows} layout="vertical" margin={{ top: 4, right: 24, left: 10, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edf0f5" />
+                  <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} />
+                  <YAxis type="category" dataKey="material" width={100} tick={{ fontSize: 11, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} />
+                  <Tooltip formatter={(v) => [`${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 4 })} ${benchmarkGroup.unit}`, 'Reported factor']} />
+                  <Bar dataKey="value" name="Reported factor" radius={[0, 4, 4, 0]} barSize={16}>
+                    {benchmarkRows.map((entry, idx) => <Cell key={`${entry.material}-${idx}`} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />)}
+                  </Bar>
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </> : <div className="empty-state">No mass-normalised GHG factors were found in the loaded workbooks.</div>}
         </section>
 
         <section className="panel">
           <div className="section-title">
             <div>
-              <div className="eyebrow">COMPONENT-SPECIFIC · 10.5 KG WHEEL</div>
+              <div className="eyebrow">COMPONENT-SPECIFIC · FOUR-RIM REFERENCE VEHICLE</div>
               <h2>Wheel Stage Breakdown</h2>
-              <p>Baseline Cradle-to-Gate + EoL (267.73 kg CO₂e / wheel)</p>
+              <p>A1–A5 cradle-to-gate stages only; B1–B7 CO₂-only is separate</p>
             </div>
             <button className="text-action" style={{ padding: 0 }} onClick={() => { onSelectMaterial?.('Aluminium (Wheel)'); onNavigate('explorer'); }}>
               Details <ArrowRight size={14} />
@@ -210,8 +221,8 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
                 </div>
               ))}
               <div className="donut-total">
-                <span>Combined Improved</span>
-                <strong>124.05 kg (-53.6%)</strong>
+                <span>Base A1–A5 total</span>
+                <strong>{wheelScenarios[0]?.cradle_to_gate_ghg_kgco2e?.toFixed(2) ?? 'Not available'} kg</strong>
               </div>
             </div>
           </div>
@@ -223,9 +234,9 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
         <section className="panel">
           <div className="section-title">
             <div>
-              <div className="eyebrow">VISUALIZATION 02 · DECARBONISATION LEVERS</div>
-              <h2>Aluminium Wheel Scenarios (GHG & Energy)</h2>
-              <p>Bars: kg CO₂e/wheel · Line: Embodied Energy (MJ/wheel)</p>
+              <div className="eyebrow">VISUALIZATION 02 · SCENARIO COMPARISON</div>
+              <h2>Aluminium Rim A1–A5 Scenarios</h2>
+              <p>Workbook-derived cradle-to-gate impact for four rims per reference vehicle; use phase is not combined here.</p>
             </div>
           </div>
           <div className="chart-wrap" style={{ height: 245 }}>
@@ -234,7 +245,6 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f5" />
                 <XAxis dataKey="shortName" interval={0} tick={{ fontSize: 10, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} tickLine={false} />
                 <YAxis yAxisId="left" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
                 <Tooltip content={<WheelTooltip />} cursor={{ fill: '#f8fafc' }} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
                 <Bar yAxisId="left" dataKey="cradle_to_gate_ghg_kgco2e" name="GHG (kg CO₂e)" radius={[5, 5, 0, 0]} barSize={30}>
@@ -242,7 +252,6 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
                     <Cell key={entry.scenario} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />
                   ))}
                 </Bar>
-                <Line yAxisId="right" type="monotone" dataKey="cradle_to_gate_energy_mj" name="Energy (MJ)" stroke={PALETTE.navy} strokeWidth={2.5} dot={{ r: 4, fill: PALETTE.orange }} />
               </ComposedChart>
             </ResponsiveContainer>
           </div>

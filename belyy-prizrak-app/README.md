@@ -1,106 +1,70 @@
-<<<<<<< HEAD
-# Belyy Prizrak — Automotive LCA Platform (MVP)
+# Belyy Prizrak — India Automotive LCA Platform
 
-Five-page research prototype built with React + Vite and a FastAPI calculation/data API.
+A local research prototype with the original Belyy Prizrak React + Vite interface and FastAPI backend. This standalone package is based on the source project and uses the seven standardized material workbooks supplied in `elements.zip`.
 
-## Included
-- **Overview Dashboard**:
-  - Material-wise lifecycle emissions & stage-coverage matrix across all 7 datasets (`Steel`, `Aluminium (Wheel)`, `Copper`, `Graphite`, `Lithium`, `Rubber`, `Plastic`), keeping incompatible functional units (`kg CO₂e/kg` vs `kg CO₂e/wheel`) strictly separated.
-  - Component-wise EV footprint comparing the completed **10.5 kg Cast Aluminium Alloy Wheel** (5 scenarios, `-53.60%` combined reduction from `267.37` to `124.05 kg CO₂e/wheel`) alongside transparent BOM-readiness statuses (`BOM required` / `Partial assessment`) for **EV Chassis**, **EV Battery Pack**, and **EV Tyres**.
-  - Material-to-component relationship treemap & mapping without fabricated mass shares.
-- **LCA Explorer**: Inspect all 7 workbooks with functional units, system boundaries, quality badges, Steel production routes (FY23-24) / candidate 4W EV grades / data gaps, and Aluminium Wheel 5-scenario & Cut-off vs Avoided-Burden EoL tables.
-- **Calculation Engine**:
-  - **Component LCA mode**: Interactive Aluminium Alloy Wheel calculator (`POST /api/calculate/wheel`) with scrap blend, producer EF, renewable electricity, and Cut-off vs Avoided-Burden EoL, plus transparent BOM-readiness checks for Chassis, Battery, and Tyres.
-  - **Material Factor mode**: Per-kg factor × quantity (`POST /api/calculate`) with unit-compatibility validation.
-- **Indian Industry Database**: Producer & facility directory enriched with Indian steel producers (`Tata Steel`, `JSW Steel`, `SAIL`, `AM/NS India`, EAF/EIF sectors) alongside Copper, Plastic, and Rubber references.
-- **Report Updation Engine**: Upload queue with preview extraction and human-led review approval (`POST /api/reports/upload`, `POST /api/reports/{id}/approve`).
-- First-entry declaration acknowledgement modal.
+## Run on Windows
 
-## Run locally (Windows)
+1. Install **Python 3.10+** and **Node.js 20+**.
+2. Extract this ZIP to a normal folder (avoid running it from inside the ZIP).
+3. Double-click `START_WINDOWS.bat`.
+4. Wait for both terminal windows to finish installing dependencies and starting.
+5. Open `http://localhost:5173`. API health: `http://localhost:8000/api/health`.
 
-### 1. Start API
-=======
-# Belyy Prizrak — India Automotive LCA Insights Platform
+The first run installs Python and frontend dependencies. Keep the two terminal windows open while using the app.
 
-A five-page React + Vite frontend with a FastAPI backend for the Green Auto India Challenge 2 presentation prototype.
+## Included workspace
 
-## What changed in this version
+- **Overview** — source-unit-compatible material factor comparison, four-rim aluminium A1–A5 stage breakdown, scenario comparison, component readiness, material/component links, and lifecycle-stage availability.
+- **LCA Explorer** — all seven workbook datasets, emission-factor registry, quality labels, process/stage records, assumptions, gaps, and source references.
+- **Calculation Engine** — interactive four-rim aluminium wheel/rim scenario calculator plus material-factor calculator. Mass-normalised factors only are accepted for direct mass calculations.
+- **Indian Industry Database** — workbook-linked industry references and ecosystem directory entries.
+- **Report Updation Engine** — upload queue, preview extraction, and manual review status. Uploaded documents do not automatically change master datasets.
 
-- **Overview:** visual GWP pathway comparisons by material, tyre composition-range bars, dataset coverage cards, and explicit unavailable-data panels for lifecycle-stage and vehicle/component contribution views.
-- **LCA Explorer:** material tabs, source-reported GWP pathway charts, functional-unit and boundary labels, lifecycle inventory flow cards, and explicit proxy / scenario / missing-data labels. Raw workbook tables are no longer the primary user-facing experience.
-- **Calculation Engine:** retained from the earlier working version.
-- **Indian Industry Database:** material-wise producer and supply-chain cards plus capacity/scale charts where numeric values are available. Market share is never fabricated from company capacity or presence.
-- **Report Updation Engine:** retained. Uploaded documents are stored in a review queue and previewed; a review action does not silently change the core datasets.
+## Dataset files
 
-## Data included
+The `backend/data` folder contains:
+- `steel_LCA_master.xlsx`
+- `aluminum_LCA_master_v2.xlsx` (preferred newer aluminium workbook)
+- `copper_LCA_master.xlsx`
+- `graphite_LCA_master.xlsx`
+- `lithium_LCA_master.xlsx`
+- `plastic_LCA_master.xlsx`
+- `rubber_LCA_master.xlsx`
+- `Lithium_Material_LCI_Register.xlsx` (supporting register)
+- `research/` supporting research notes
+- Original Belyy Prizrak logo and generated insights index
 
-- Copper, Graphite, Lithium, Plastic and Rubber Excel workbooks.
-- Steel chassis-backbone research report (Markdown). There is not yet a structured steel workbook.
-- `backend/data/insights.json` is the presentation-oriented extraction generated from those supplied sources. The original workbooks remain included as the source of truth.
+The old legacy-schema workbooks were replaced by the supplied standardized master workbooks. The backend reads the standardized `01_SCOPE`–`16_RESULTS` structure, including the special Plastic header row.
 
-## Run locally on Windows
+## Important interpretation rules
 
-### 1. Start the API
+- The aluminium workbook models **four A356.2 alloy wheel rims per MG Windsor EV reference vehicle**, with 10.5 kg per rim. This is not a generic per-wheel result.
+- Aluminium workbook scenario calculations are independently evaluated from its input sheets because many workbook formula cells have blank cached results. Formula cells that depend on external sheet references are not trusted as cached numeric data.
+- Aluminium A1–A5 and C1–C4 results are shown on their workbook basis. B1–B7 use-phase impact is explicitly CO₂-only and is kept separate from CO₂e results. Module D is reported separately and is not subtracted from the product footprint.
+- Steel factors include CO₂-only and CO₂e values, crude-steel (tcs) and finished-coil (tfs) bases, and corporate Scope 1+2 indicators. These are not interchangeable or silently combined.
+- Battery pack and tyre component totals remain blocked where verified BOM mass / chemistry / process inventory is missing. Material-level factors do not imply a complete component LCA.
+- Missing data is shown as unavailable or as a data gap; it is never silently converted to zero.
+- Assumption-based and proxy values retain their workbook classifications. The prototype is not an independently verified EPD or regulatory submission.
 
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
-```powershell
-cd backend
-py -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-uvicorn main:app --reload --port 8000
-```
+## Backend API
 
-<<<<<<< HEAD
-### 2. Start frontend in a second terminal
-=======
-### 2. Start the website in a second terminal
+- `GET /api/health`
+- `GET /api/materials`
+- `GET /api/overview`
+- `GET /api/components`
+- `GET /api/insights`
+- `GET /api/industry`
+- `POST /api/calculate`
+- `POST /api/calculate/wheel`
+- `GET /api/reports`
+- `POST /api/reports/upload`
+- `POST /api/reports/{report_id}/approve`
 
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-<<<<<<< HEAD
-Open http://localhost:5173.
+## Project structure
 
-API health: http://localhost:8000/api/health
+- `backend/` — FastAPI service, workbook adapter, master datasets, report review queue.
+- `frontend/` — React + Vite application and original visual components.
+- `START_WINDOWS.bat` — one-click local startup for Windows.
+- `docker-compose.yml` — optional container setup.
 
-## Docker
-```bash
-docker compose up --build
-```
-
-## Important methodological limitations
-- This is a presentation MVP, not a validated production LCA platform.
-- Factor values are surfaced from the uploaded workbook sheets; system boundary, geography, verification status and data quality must be checked before formal use.
-- The calculation API computes: raw material quantity × selected factor + optional electricity × grid factor + optional transport mass × distance × transport factor.
-- It does not infer missing values, harmonise all material functional units, calculate full vehicle totals, or automatically reconcile competing datasets.
-- Report upload stores files in `backend/data/review_queue` with preview extraction and human review status; core workbooks are never overwritten automatically.
-- **Steel (`steel_LCA_master.xlsx`)**: Crude steel (`tcs`), corporate Scope 1+2, and finished coil (`tfs`) factors are kept strictly separate. 4W EV chassis BOM mass, grade-wise shares, stamping energy, and OEM transport distances remain unpopulated (`BOM required`).
-- **Aluminium Wheel (`wheel_LCA_master_v2.xlsx`)**: Component-specific LCA for 1 cast A356.2 alloy wheel (`10.5 kg`). Cut-off and Avoided-Burden EoL approaches are kept separate, and Stage 4 Use Phase (`71.56` / `135.97 kg CO₂e`) is illustrative only and excluded from headline totals.
-- The browser declaration acknowledgement is a user-interface gate, not legal certification.
-
-## Stack
-=======
-
-Open http://localhost:5173. API health: http://localhost:8000/api/health. API documentation: http://localhost:8000/docs.
-
-You can also run `START_WINDOWS.bat` from the project root after Node.js and Python are installed.
-
-## Data interpretation rules
-
-- Values are shown using the functional unit, geography, system boundary, reporting period and data classification supplied in the research.
-- `PROXY_NON_INDIAN` means an international proxy, not India-specific primary data.
-- Scenario values remain labelled as scenarios; they are not presented as observed national averages.
-- Missing / `UNAVAILABLE` values are shown as not found or as data gaps, never as zero.
-- Per-kg pathway factors with different system boundaries are shown within their material context and are not summed into a vehicle footprint.
-- Tyre composition values are independent typical PCR ranges. Because some entries overlap or group materials (for example carbon black + silica), the visualization uses bars rather than a 100% pie chart.
-- Company capacity, national category production and company presence are not relabelled as market share. A market-share chart requires comparable company-level numerator and same-period market denominator data.
-- Vehicle/component contribution and complete lifecycle-stage emission contributions remain unavailable wherever component BOM, mass allocation or stage-level GWP data are not present.
-
-## Stack
-
->>>>>>> 17d00bc22e0eeefd672e44d89012c59f7a24c35f
-React, Vite, Recharts, Lucide React, FastAPI, Pydantic, OpenPyXL.
+For local development, the backend can be started from `backend` with `uvicorn main:app --reload --port 8000`, and the frontend from `frontend` with `npm run dev`.

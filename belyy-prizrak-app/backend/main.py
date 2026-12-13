@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 from pathlib import Path
 from typing import Optional
 import openpyxl, json, re, shutil, uuid, datetime, csv
-from lca_data import load_all_data, build_overview_payload, val
+from lca_data import load_all_data, build_overview_payload, build_insights, val, read_sheet, wheel_scenario_calcs
 
 ROOT = Path(__file__).parent
 DATA = ROOT / 'data'
@@ -14,6 +14,7 @@ app.add_middleware(CORSMiddleware, allow_origins=['*'], allow_credentials=True, 
 DATASET = load_all_data()
 MATERIALS = DATASET['materials']
 OVERVIEW = build_overview_payload(DATASET)
+INSIGHTS = build_insights(DATASET)
 
 class CalcRequest(BaseModel):
     material: str
@@ -28,8 +29,8 @@ class CalcRequest(BaseModel):
 
 class WheelCalcRequest(BaseModel):
     scrap_blend: float = Field(default=0.0, ge=0.0, le=0.8)
-    primary_ef_kg_per_kg: float = Field(default=20.5, gt=0)
-    grid_ef_kg_per_kwh: float = Field(default=0.727, ge=0)
+    primary_ef_kg_per_kg: float = Field(default=17.06, gt=0)
+    grid_ef_kg_per_kwh: float = Field(default=0.675, ge=0)
     eol_method: str = Field(default='cut_off')
 
 @app.get('/api/health')
@@ -59,36 +60,32 @@ def components():
 
 @app.get('/api/insights')
 def insights():
-    path = DATA / 'insights.json'
-    if not path.exists():
-        return {'materials': [], 'gwp_comparison': [], 'stage_data': [], 'tyre_composition': [], 'industry': [], 'notes': []}
-    try:
-        return json.loads(path.read_text(encoding='utf-8'))
-    except (OSError, json.JSONDecodeError) as exc:
-        raise HTTPException(500, f'Unable to load research insights: {exc}')
+    return INSIGHTS
 
 @app.get('/api/industry')
 def industry():
-    steel_producers = []
-    steel = DATASET.get('steel') or {}
-    for p in steel.get('steel_details', {}).get('producers', []):
-        steel_producers.append({
-            'company': p.get('Company_Name', ''),
-            'route': p.get('Production_Route', ''),
-            'location': f"{p.get('Facility_Location', '')} ({p.get('State_Country', '')})".strip(),
-            'evidence': f"steel_LCA_master.xlsx · {p.get('Reporting_Period', '')}",
-            'status': 'Workbook reference',
-            'capacity_mtpa': p.get('Installed_Capacity_MTPA'),
-            'automotive_capability': p.get('Automotive_Grade_Capability'),
-            'material': 'Steel',
-        })
-    other_producers = [
-      {'company':'Hindustan Copper Ltd','route':'Mining and beneficiation','location':'Malanjkhand, Khetri, Indian Copper Complex','evidence':'Copper LCA workbook','status':'Dataset reference','material':'Copper'},
+    rows=[]
+    for m in MATERIALS:
+        for r in m.get('supply_chain', []):
+            name=str(r.get('Parameter_Name', r.get('Parameter name', '')))
+            if any(x in name.lower() for x in ['capacity','producer','facility','production']):
+                rows.append({
+                    'company': name,
+                    'route': r.get('Value',''),
+                    'location': r.get('Geography','See source'),
+                    'evidence': r.get('Source_ID', r.get('Source ID', m.get('file',''))),
+                    'status': r.get('Data_Quality_Status', r.get('Data quality status','Workbook reference')),
+                    'capacity_mtpa': r.get('Value') if 'capacity' in name.lower() else None,
+                    'material': m.get('name','')
+                })
+    # Keep the known India ecosystem references visible; these are directory references, not verified supplier links.
+    rows.extend([
+      {'company':'Hindustan Copper Ltd','route':'Mining and beneficiation','location':'India operations','evidence':'Copper LCA workbook','status':'Dataset reference','material':'Copper'},
       {'company':'ONGC Petro additions Ltd','route':'Petrochemical feedstock and polymers','location':'Dahej, Gujarat','evidence':'Plastic LCA workbook','status':'Dataset reference','material':'Plastic'},
       {'company':'JK Tyre','route':'Tyre manufacturing','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference','material':'Rubber'},
       {'company':'PCBL','route':'Carbon black production','location':'India operations','evidence':'Rubber LCA workbook','status':'Dataset reference','material':'Rubber'},
-    ]
-    return steel_producers + other_producers
+    ])
+    return rows
 
 @app.post('/api/calculate')
 def calculate(req: CalcRequest):
@@ -96,78 +93,61 @@ def calculate(req: CalcRequest):
     if not material: raise HTTPException(404,'Material not found in uploaded datasets')
     factor=next((f for f in material['factors'] if f['name']==req.factor_name),None)
     if not factor: raise HTTPException(404,'Emission factor not found. Select a factor from the material dataset.')
-    unit_lower = str(factor.get('unit', '')).lower()
-    if any(bad in unit_lower for bad in ['kwh', 'vehicle-km', 'tonne-km', 't-km', 'litre', 'mj']):
-        raise HTTPException(400, f"Selected factor uses unit '{factor.get('unit')}', which cannot be multiplied directly by material mass (kg). Select a mass-based material factor.")
+    unit_lower=str(factor.get('unit','')).lower().replace(' ','')
+    # Only mass-normalised factors can be multiplied directly by a mass quantity.
+    mass_basis=('/kg' in unit_lower or '/t' in unit_lower or '/tcs' in unit_lower or '/tfs' in unit_lower)
+    if not mass_basis or any(bad in unit_lower for bad in ['kwh','vehicle-km','tonne-km','t-km','/km','litre','mj']):
+        raise HTTPException(400, f"Selected factor uses unit '{factor.get('unit')}', which is not a direct mass-based material intensity.")
+    basis=factor.get('gwp_basis','As reported')
     raw=req.quantity_kg*factor['value']
     manufacturing=req.quantity_kg*req.manufacturing_kwh_per_kg*req.grid_ef_kg_per_kwh
     transport=req.quantity_kg/1000*req.distance_km*req.transport_ef_kg_per_tkm if req.include_transport else 0
     total=raw+manufacturing+transport
     return {
-        'material':req.material,
-        'factor':factor,
-        'quantity_kg':req.quantity_kg,
-        'raw_material_kgco2e':raw,
-        'manufacturing_kgco2e':manufacturing,
-        'transport_kgco2e':transport,
-        'total_kgco2e':total,
-        'intensity_kgco2e_per_kg':total/req.quantity_kg,
-        'scenario':req.scenario,
-        'boundary': factor.get('boundary') or material.get('metadata', {}).get('system_boundary', 'See source'),
+        'material':req.material,'factor':factor,'quantity_kg':req.quantity_kg,
+        'raw_material_kgco2e':raw,'manufacturing_kgco2e':manufacturing,'transport_kgco2e':transport,
+        'total_kgco2e':total,'intensity_kgco2e_per_kg':total/req.quantity_kg,'scenario':req.scenario,
+        'gwp_basis':basis,
+        'boundary':factor.get('boundary') or material.get('metadata', {}).get('system_boundary', 'See source'),
         'calculated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        'disclaimer':'Exploratory estimate using the selected dataset factor and user inputs. Review system boundaries, functional units (e.g. crude steel tcs vs finished coil tfs), source quality, and missing data before reporting as a verified LCA result.'
+        'disclaimer':'Exploratory calculation using the selected source factor and entered activity data. The result retains the selected factor basis; CO2-only and CO2e values are not interchangeable. Optional process inputs must use compatible gas basis, functional unit and boundary before the total is reported as a combined LCA result.'
     }
 
 @app.post('/api/calculate/wheel')
 def calculate_wheel(req: WheelCalcRequest):
-    wheel_mass = 10.5
-    ingot_mass = 11.34  # 10.5 kg * 1.08 net foundry loss
-    secondary_ef = 0.5
-    raw_material = ingot_mass * ((1.0 - req.scrap_blend) * req.primary_ef_kg_per_kg + req.scrap_blend * secondary_ef)
-    elec_kgco2e = wheel_mass * 4.0 * req.grid_ef_kg_per_kwh
-    gas_kgco2e = wheel_mass * 5.86 * 0.0561
-    manufacturing = elec_kgco2e + gas_kgco2e
-    transport = 0.5450004 + 0.09035712 + 0.28035  # 0.91570752 kg CO2e
-    cradle_to_gate = raw_material + manufacturing + transport
-
-    eol_cutoff = 0.3592575
-    if req.eol_method == 'avoided_burden':
-        # Avoided-burden credit applies to primary displacement of recovered wheel (90% collection * 92% remelt yield)
-        credit = -wheel_mass * 0.90 * 0.92 * (req.primary_ef_kg_per_kg - secondary_ef) * (1.0 - req.scrap_blend)
-        stage5_eol = eol_cutoff + credit
-        eol_label = 'Avoided Burden (Net substitution credit)'
-    else:
-        stage5_eol = eol_cutoff
-        eol_label = 'Cut-off (100-0 recycled content)'
-
-    cradle_to_grave = cradle_to_gate + stage5_eol
-    baseline_ctg = 267.3715405
-    reduction_pct = ((baseline_ctg - cradle_to_gate) / baseline_ctg) * 100.0
-
+    wheel=DATASET.get('wheel')
+    if not wheel: raise HTTPException(404,'Aluminium wheel dataset is not available')
+    workbook=DATA/'aluminum_LCA_master_v2.xlsx'
+    sheet_names=['02_SPECIFICATION','03_COMPONENT_BOM','05_RAW_MATERIAL_LCI','06_PROCESSING_LCI','07_TRANSPORT_LCI','08_EMISSION_FACTORS','09_USE_PHASE','10_RECYCLING_EOL']
+    sheets={s:read_sheet(workbook,s) for s in sheet_names}
+    calc=wheel_scenario_calcs(sheets,req.scrap_blend,req.grid_ef_kg_per_kwh,req.primary_ef_kg_per_kg)
+    baseline=wheel_scenario_calcs(sheets,0.0,0.675)
+    module_d=None
+    if req.eol_method=='avoided_burden':
+        # Workbook reports Module D separately; do not subtract it from A1-A5 or C1-C4.
+        raw_rows=sheets['05_RAW_MATERIAL_LCI']
+        primary=next((float(r['Value']) for r in raw_rows if 'Hindalco Primary' in str(r.get('Parameter name','')) and isinstance(r.get('Value'),(int,float))),17.06)
+        secondary=next((float(r['Value']) for r in raw_rows if 'Secondary Recycled' in str(r.get('Parameter name','')) and isinstance(r.get('Value'),(int,float))),0.5)
+        eol_rows=sheets['10_RECYCLING_EOL']
+        recovery=next((float(r['Value']) for r in eol_rows if 'Collection / Recovery' in str(r.get('Parameter name','')) and isinstance(r.get('Value'),(int,float))),0.9)
+        yield_rate=next((float(r['Value']) for r in eol_rows if 'Remelt Yield' in str(r.get('Parameter name','')) and isinstance(r.get('Value'),(int,float))),0.92)
+        module_d=-(calc['mass_kg']*recovery*yield_rate*(primary-secondary)*(1-req.scrap_blend))
     return {
-        'component': 'Cast Aluminium Alloy Wheel (15x6J A356.2)',
-        'functional_unit': '1 finished wheel (10.5 kg)',
-        'inputs': {
-            'wheel_mass_kg': wheel_mass,
-            'ingot_required_kg': ingot_mass,
-            'scrap_blend_pct': round(req.scrap_blend * 100, 1),
-            'primary_ef_kgco2e_per_kg': req.primary_ef_kg_per_kg,
-            'secondary_ef_kgco2e_per_kg': secondary_ef,
-            'grid_ef_kgco2_per_kwh': req.grid_ef_kg_per_kwh,
-            'eol_method': eol_label,
-        },
-        'stages': {
-            'raw_material_kgco2e': round(raw_material, 7),
-            'manufacturing_kgco2e': round(manufacturing, 7),
-            'transport_kgco2e': round(transport, 8),
-            'cradle_to_gate_kgco2e': round(cradle_to_gate, 7),
-            'stage5_eol_kgco2e': round(stage5_eol, 7),
-            'cradle_to_grave_kgco2e': round(cradle_to_grave, 7),
-        },
-        'baseline_cradle_to_gate_kgco2e': baseline_ctg,
-        'reduction_vs_baseline_pct': round(reduction_pct, 2),
-        'use_phase_note': 'Stage 4 Use Phase (71.56 kg CO2e BEE CAFE II / 135.97 kg CO2e ORNL) is illustrative only and excluded from headline totals.',
-        'source': 'wheel_LCA_master_v2.xlsx (NITI Aayog, Vedanta SDR, CEA v20, SSWL Mehsana, RONAL proxy)',
+        'component':'Cast Aluminium Alloy Wheel Rims (4-rim reference vehicle)',
+        'functional_unit':'4 finished A356.2 alloy rims (10.5 kg each) per MG Windsor EV reference vehicle',
+        'inputs':{'wheel_mass_kg':10.5,'wheel_quantity':4,'total_finished_mass_kg':calc['mass_kg'],
+                  'ingot_required_kg':calc['gross_kg'],'scrap_blend_pct':round(req.scrap_blend*100,1),
+                  'primary_ef_kgco2e_per_kg':req.primary_ef_kg_per_kg,'grid_ef_kg_per_kwh':req.grid_ef_kg_per_kwh,
+                  'eol_method':'Cut-off; Module D shown separately' if module_d is not None else 'Cut-off'},
+        'stages':{'raw_material_kgco2e':round(calc['raw'],4),'inbound_transport_kgco2e':round(calc['a2'],4),
+                  'manufacturing_kgco2e':round(calc['a3'],4),'oem_transport_kgco2e':round(calc['a4'],4),
+                  'assembly_kgco2e':round(calc['a5'],4),'use_phase_kgco2':round(calc['b'],4),
+                  'end_of_life_kgco2e':round(calc['c'],4),'cradle_to_gate_kgco2e':round(calc['ctg'],4),
+                  'cradle_to_grave_mixed_basis':round(calc['ctgr'],4),'module_d_separate_kgco2e':round(module_d,4) if module_d is not None else None},
+        'baseline_cradle_to_gate_kgco2e':round(baseline['ctg'],4),
+        'reduction_vs_baseline_pct':round((baseline['ctg']-calc['ctg'])/baseline['ctg']*100,2) if baseline['ctg'] else None,
+        'use_phase_note':'Workbook use-phase result is reported as kg CO2 (not CO2e); it is displayed separately and must not be combined with CO2e stages without a common GWP basis.',
+        'source':'aluminum_LCA_master_v2.xlsx; calculation steps independently evaluated from workbook input sheets. Formula cells with external references are not read from blank cached results.'
     }
 
 def extract_preview(path: Path, suffix: str):

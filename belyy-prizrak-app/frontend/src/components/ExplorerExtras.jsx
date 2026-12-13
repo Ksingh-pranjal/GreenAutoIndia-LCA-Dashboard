@@ -18,15 +18,17 @@ export function SteelExplorerDetails({ details }) {
   const eol = details.recycling_eol || [];
   const assumptions = details.assumptions || [];
   const gaps = details.missing_gaps || [];
+  const supply = details.supply_chain || [];
+  const supplyMetrics = supply.filter((r) => /production|capacity/i.test(String(r.Parameter_Name || r["Parameter name"] || "")));
 
   return (
     <div className="explorer-extras">
       <div className="content-grid">
         <div className="subpanel">
           <div className="eyebrow">INDIAN STEEL INDUSTRY · FY 2023-24</div>
-          <h3>Crude steelmaking route mix (144.3 MT)</h3>
-          <p className="subdesc">Source: MoS / GSI FY2023-24. Crude steel (tcs) routes differ from finished automotive coil (tfs).</p>
-          <div className="donut-split">
+          <h3>Indian steel supply-chain indicators</h3>
+          <p className="subdesc">Production and capacity records are shown as reported; crude steel (tcs) is not equivalent to finished automotive coil (tfs).</p>
+          {crudeRoutes.length ? <div className="donut-split">
             <div className="chart-wrap" style={{ height: 200 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
@@ -47,7 +49,12 @@ export function SteelExplorerDetails({ details }) {
                 </div>
               ))}
             </div>
-          </div>
+          </div> : <div className="mini-list">{supplyMetrics.length ? supplyMetrics.map((r) => (
+            <div className="mini-row" key={r.Unique_ID || r["Unique ID"] || r.Parameter_Name}>
+              <div><b>{r.Parameter_Name || r["Parameter name"]}</b><small>{r.Geography} · {r.Data_Year || r["Data year"]} · {r.Source_ID || r["Source ID"]}</small></div>
+              <span className="quality-pill">{r.Value} {r.Unit}</span>
+            </div>
+          )) : <div className="empty-state">No quantified route-share or production indicator was found in this workbook.</div>}</div>}
         </div>
 
         <div className="subpanel">
@@ -55,10 +62,10 @@ export function SteelExplorerDetails({ details }) {
           <h3>Scrap & circularity benchmarks</h3>
           <div className="mini-list">
             {eol.map((row) => (
-              <div className="mini-row" key={row.EOL_ID}>
+              <div className="mini-row" key={row.EOL_ID || row.Unique_ID || row["Unique ID"] || row.Parameter_Name}>
                 <div>
-                  <b>{row.Parameter}</b>
-                  <small>{row.Numerator_Denominator_Basis} · {row.Geography} ({row.Reporting_Year})</small>
+                  <b>{row.Parameter || row.Parameter_Name || row["Parameter name"]}</b>
+                  <small>{row.Numerator_Denominator_Basis || row.Lifecycle_Stage || row["Lifecycle stage"]} · {row.Geography} ({row.Reporting_Year || row.Data_Year || row["Data year"]})</small>
                 </div>
                 <span className="quality-pill">{row.Value} {row.Unit}</span>
               </div>
@@ -80,11 +87,11 @@ export function SteelExplorerDetails({ details }) {
           </thead>
           <tbody>
             {applicability.map((a) => (
-              <tr key={a.Spec_ID}>
-                <td><b>{a.Steel_Grade}</b><small>{a.Spec_ID} · {a.Application_Status}</small></td>
-                <td>{a.Standard}<small>{a.Product_Form}</small></td>
-                <td>{a.Candidate_4W_EV_Chassis_Application}<small>{a.Mechanical_Properties}</small></td>
-                <td>{a.Manufacturing_Route}<small>{a.Indian_Availability}</small></td>
+              <tr key={a.Spec_ID || a.Unique_ID || a["Unique ID"] || a.Parameter_Name}>
+                <td><b>{a.Steel_Grade || a.Parameter_Name || a["Parameter name"]}</b><small>{a.Spec_ID || a.Unique_ID || a["Unique ID"]} · {a.Application_Status || a.Data_Quality_Status || a["Data quality status"]}</small></td>
+                <td>{a.Standard || a.Unit}<small>{a.Product_Form || a.Value}</small></td>
+                <td>{a.Candidate_4W_EV_Chassis_Application || a.Limitations}<small>{a.Mechanical_Properties || a.Source_URL_or_Document}</small></td>
+                <td>{a.Manufacturing_Route || a.Geography}<small>{a.Indian_Availability || a.Data_Quality_Status || a["Data quality status"]}</small></td>
               </tr>
             ))}
           </tbody>
@@ -97,10 +104,10 @@ export function SteelExplorerDetails({ details }) {
           <h3>Assumptions & boundary rules</h3>
           <div className="mini-list">
             {assumptions.map((a) => (
-              <div className="mini-row" key={a.Assumption_ID}>
+              <div className="mini-row" key={a.Assumption_ID || a.Unique_ID || a["Unique ID"] || a.Parameter_Name}>
                 <div>
-                  <b>{a.Category} ({a.Approval_Status})</b>
-                  <small>{a.Description}</small>
+                  <b>{a.Category || a.Parameter_Name || a["Parameter name"]} ({a.Approval_Status || a.Data_Quality_Status || a["Data quality status"]})</b>
+                  <small>{a.Description || a.Value || a.Limitations}</small>
                 </div>
               </div>
             ))}
@@ -112,10 +119,10 @@ export function SteelExplorerDetails({ details }) {
           <h3>Missing data blocking chassis component LCA</h3>
           <div className="mini-list">
             {gaps.map((g) => (
-              <div className="mini-row" key={g.Gap_ID}>
+              <div className="mini-row" key={g.Gap_ID || g.Unique_ID || g["Unique ID"] || g.Parameter_Name}>
                 <div>
-                  <b>{g.Gap_ID} · {g.Lifecycle_Stage}</b>
-                  <small>{g.Missing_Parameter} — {g.Impact_on_LCA}</small>
+                  <b>{g.Gap_ID || g.Unique_ID || g["Unique ID"]} · {g.Lifecycle_Stage || g.Lifecycle_Stage || g["Lifecycle stage"]}</b>
+                  <small>{g.Missing_Parameter || g.Parameter_Name || g["Parameter name"]} — {g.Limitations || g.Value}</small>
                 </div>
               </div>
             ))}
@@ -134,7 +141,7 @@ export function WheelExplorerDetails({ details }) {
   const inputs = details.inputs || [];
 
   const stageChart = stages
-    .filter((s) => !s.stage.includes('Total') && !s.stage.includes('Headline'))
+    .filter((s) => /^A[1-5]/.test(String(s.stage || '')))
     .map((s) => ({
       stage: s.stage.replace('Stage 1: ', '').replace('Stage 2: ', '').replace('Stage 3: ', '').replace('Stage 5: ', '').replace(' (Scenario)', ''),
       'Base (Cut-off)': s.base_cutoff,
@@ -146,14 +153,14 @@ export function WheelExplorerDetails({ details }) {
       <div className="note-box warning" style={{ marginBottom: 16 }}>
         <AlertTriangle size={17} />
         <span>
-          <b>Component-Specific Record:</b> This dataset models <b>1 cast aluminium alloy wheel (10.5 kg finished mass, 15x6J A356.2)</b>. It is not a generic vehicle-level aluminium dataset. Cut-off and Avoided-Burden EoL results are kept strictly separate.
+          <b>Component-Specific Record:</b> This dataset models <b>four cast A356.2 alloy wheel rims (10.5 kg each) per MG Windsor EV reference vehicle</b>. A1–A5, B1–B7 and C1–C4 are kept in their reported gas bases; Module D remains separate.
         </span>
       </div>
 
       <div className="content-grid">
         <div className="subpanel">
           <div className="eyebrow">DECARBONISATION LEVERS · CRADLE-TO-GATE</div>
-          <h3>5-Scenario comparison (kg CO₂e / wheel)</h3>
+          <h3>Workbook scenario comparison (kg CO₂e / 4 rims)</h3>
           <div className="table-scroll">
             <table>
               <thead>
@@ -168,8 +175,8 @@ export function WheelExplorerDetails({ details }) {
                 {scenarios.map((s) => (
                   <tr key={s.scenario}>
                     <td><b>{s.scenario}</b><small>{s.primary_source}</small></td>
-                    <td><strong>{s.cradle_to_gate_ghg_kgco2e?.toFixed(4)}</strong><small>kg CO₂e/wheel</small></td>
-                    <td>{s.cradle_to_gate_energy_mj?.toFixed(1)}</td>
+                    <td><strong>{s.cradle_to_gate_ghg_kgco2e?.toFixed(4)}</strong><small>kg CO₂e / 4 rims</small></td>
+                    <td>{s.cradle_to_gate_energy_mj == null ? "Not reported" : s.cradle_to_gate_energy_mj.toFixed(1)}</td>
                     <td><span className="quality-pill">{s.reduction_pct?.toFixed(2)}%</span></td>
                   </tr>
                 ))}
@@ -180,7 +187,7 @@ export function WheelExplorerDetails({ details }) {
 
         <div className="subpanel">
           <div className="eyebrow">STAGE-WISE CONTRIBUTION</div>
-          <h3>Baseline vs Combined Improved (Cut-off)</h3>
+          <h3>A1–A5 stage breakdown (base vs improved)</h3>
           <div className="chart-wrap" style={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stageChart} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}>
@@ -197,7 +204,7 @@ export function WheelExplorerDetails({ details }) {
         </div>
       </div>
 
-      <h3 className="subheading">Cradle-to-Gate vs Cradle-to-Grave (Cut-off vs Avoided Burden)</h3>
+      <h3 className="subheading">Lifecycle modules — values shown on their reported gas basis</h3>
       <div className="table-scroll">
         <table>
           <thead>
@@ -205,18 +212,15 @@ export function WheelExplorerDetails({ details }) {
               <th>Lifecycle Stage</th>
               <th>Base (Cut-off)</th>
               <th>Improved (Cut-off)</th>
-              <th>Base (Avoided Burden)</th>
-              <th>Improved (Avoided Burden)</th>
+
             </tr>
           </thead>
           <tbody>
             {stages.map((s) => (
               <tr key={s.stage}>
                 <td><b>{s.stage}</b></td>
-                <td>{s.base_cutoff?.toFixed(4)} kg CO₂e</td>
-                <td>{s.improved_cutoff?.toFixed(4)} kg CO₂e</td>
-                <td>{s.base_avoided_burden?.toFixed(4)} kg CO₂e</td>
-                <td>{s.improved_avoided_burden?.toFixed(4)} kg CO₂e</td>
+                <td>{s.base_cutoff == null ? '—' : `${s.base_cutoff.toFixed(4)} ${String(s.stage).startsWith('B1') ? 'kg CO₂' : 'kg CO₂e'}`}</td>
+                <td>{s.improved_cutoff == null ? '—' : `${s.improved_cutoff.toFixed(4)} ${String(s.stage).startsWith('B1') ? 'kg CO₂' : 'kg CO₂e'}`}</td>
               </tr>
             ))}
           </tbody>
@@ -225,10 +229,10 @@ export function WheelExplorerDetails({ details }) {
 
       <div className="content-grid" style={{ marginTop: 16 }}>
         <div className="subpanel">
-          <div className="eyebrow">OPTIONAL USE PHASE EXTENSION (EXCLUDED FROM HEADLINE)</div>
-          <h3>Illustrative fuel-mass sensitivity</h3>
+          <div className="eyebrow">USE PHASE · REPORTED SEPARATELY</div>
+          <h3>Workbook use-phase record</h3>
           <div className="mini-list">
-            {usePhase.map((u) => (
+            {usePhase.length ? usePhase.map((u) => (
               <div className="mini-row" key={u.case}>
                 <div>
                   <b>{u.case}</b>
@@ -236,7 +240,7 @@ export function WheelExplorerDetails({ details }) {
                 </div>
                 <span className="quality-pill">{u.lifetime_fuel_ghg_kgco2e?.toFixed(2)} kg CO₂e</span>
               </div>
-            ))}
+            )) : <div className="empty-state">Use-phase energy is reported in the workbook as CO₂-only and is shown separately in the component calculator.</div>}
           </div>
         </div>
 
@@ -245,12 +249,12 @@ export function WheelExplorerDetails({ details }) {
           <h3>Key engineering parameters ({inputs.length})</h3>
           <div className="mini-list" style={{ maxHeight: 210, overflow: 'auto' }}>
             {inputs.map((inp) => (
-              <div className="mini-row" key={inp.Parameter_Code}>
+              <div className="mini-row" key={inp["Unique ID"] || inp.Unique_ID || inp.Parameter_Code || inp["Parameter name"]}>
                 <div>
-                  <b>{inp.Parameter}</b>
-                  <small>{inp.Source} ({inp.Year}) · {inp['Data Status / Tag']}</small>
+                  <b>{inp['Parameter name'] || inp.Parameter_Name || inp.Parameter || 'Workbook input'}</b>
+                  <small>{inp['Source URL/document'] || inp.Source_URL_or_Document || inp['Source ID'] || inp.Source_ID || 'See source register'} · {inp['Data quality status'] || inp.Data_Quality_Status || 'Classification not stated'}</small>
                 </div>
-                <span className="quality-pill">{inp.Value} {inp.Unit}</span>
+                <span className="quality-pill">{inp.Value ?? 'Not found'} {inp.Unit || ''}</span>
               </div>
             ))}
           </div>

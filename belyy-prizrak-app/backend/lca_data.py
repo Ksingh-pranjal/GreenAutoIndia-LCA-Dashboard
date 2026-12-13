@@ -1,707 +1,334 @@
 from __future__ import annotations
-
 from pathlib import Path
 from typing import Any
-import openpyxl
+import ast, operator, re, openpyxl
 
 ROOT = Path(__file__).parent
-DATA = ROOT / 'data'
+DATA = ROOT / "data"
 
-LEGACY_FILES = {
-    'Copper': ('copper_LCA_master.xlsx', 'Emission_Factors'),
-    'Graphite': ('graphite_LCA_master.xlsx', 'Environmental Impact'),
-    'Lithium': ('Lithium_Material_LCI_Register.xlsx', 'Environmental Impacts'),
-    'Plastic': ('plastic_LCA_master.xlsx', 'LCI_Dataset'),
-    'Rubber': ('rubber_LCA_master.xlsx', '16_Emission_Factors'),
-}
+SPECS = [
+    ("Steel", "steel_LCA_master.xlsx", "1 metric tonne crude steel (tcs) or finished coil (tfs) — separate bases"),
+    ("Aluminium (Wheel)", "aluminum_LCA_master_v2.xlsx", "4 cast A356.2 alloy wheel rims per MG Windsor EV reference vehicle; 10.5 kg/rim"),
+    ("Copper", "copper_LCA_master.xlsx", "Battery-system copper; material-level factors and pathways"),
+    ("Graphite", "graphite_LCA_master.xlsx", "1 kg natural or synthetic graphite battery anode material (BAM)"),
+    ("Lithium", "lithium_LCA_master.xlsx", "1 kg lithium compound / pathway; not total battery-pack mass"),
+    ("Plastic", "plastic_LCA_master.xlsx", "1 kg battery polymer resin/film at factory gate"),
+    ("Rubber", "rubber_LCA_master.xlsx", "1 kg tyre material input; tyre BOM remains unverified"),
+]
 
+SHEET_STAGES = [
+    ("05_RAW_MATERIAL_LCI", "Raw material"),
+    ("06_PROCESSING_LCI", "Processing"),
+    ("07_TRANSPORT_LCI", "Transportation"),
+    ("09_USE_PHASE", "Use phase"),
+    ("10_RECYCLING_EOL", "End-of-life"),
+]
 
 def val(x: Any) -> Any:
-    if x is None:
-        return None
-    if isinstance(x, (int, float)):
-        return x
+    if x is None: return None
+    if isinstance(x, (int, float)) and not isinstance(x, bool): return x
     return str(x).strip()
 
-
 def to_float(x: Any) -> float | None:
-    if isinstance(x, (int, float)) and not isinstance(x, bool):
-        return float(x)
+    if isinstance(x, (int, float)) and not isinstance(x, bool): return float(x)
     if isinstance(x, str):
-        s = x.strip().replace(',', '')
-        try:
-            return float(s)
-        except ValueError:
-            return None
+        s=x.strip().replace(",", "")
+        try: return float(s)
+        except Exception: return eval_simple_formula(s)
     return None
 
+_ALLOWED_BINOPS = {ast.Add:operator.add, ast.Sub:operator.sub, ast.Mult:operator.mul, ast.Div:operator.truediv, ast.Pow:operator.pow}
+def _eval_node(n):
+    if isinstance(n, ast.Expression): return _eval_node(n.body)
+    if isinstance(n, ast.Constant) and isinstance(n.value,(int,float)): return float(n.value)
+    if isinstance(n, ast.UnaryOp) and isinstance(n.op,(ast.UAdd,ast.USub)):
+        v=_eval_node(n.operand); return v if isinstance(n.op,ast.UAdd) else -v
+    if isinstance(n, ast.BinOp) and type(n.op) in _ALLOWED_BINOPS:
+        return _ALLOWED_BINOPS[type(n.op)](_eval_node(n.left),_eval_node(n.right))
+    raise ValueError("unsupported formula")
+def eval_simple_formula(s):
+    if not isinstance(s,str) or not s.startswith("=") or "!" in s or ":" in s: return None
+    try: return float(_eval_node(ast.parse(s[1:],mode="eval")))
+    except Exception: return None
 
-def rows_from_sheet(path: Path, sheet: str, max_header_scan: int = 8) -> list[dict[str, Any]]:
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-    if sheet not in wb.sheetnames:
-        wb.close()
-        return []
-    ws = wb[sheet]
-    data = list(ws.iter_rows(values_only=True))
-    wb.close()
-    if not data:
-        return []
-    header_idx = 0
-    for i, r in enumerate(data[:max_header_scan]):
-        if sum(x is not None for x in r) >= 3:
-            header_idx = i
-            break
-    headers = [
-        str(x).strip() if x is not None else f'Column {j + 1}'
-        for j, x in enumerate(data[header_idx])
-    ]
-    out: list[dict[str, Any]] = []
-    for r in data[header_idx + 1 :]:
-        if not any(x is not None for x in r):
-            continue
-        out.append({headers[i]: val(r[i]) for i in range(min(len(headers), len(r))) if headers[i]})
+def read_sheet(path: Path, sheet: str) -> list[dict[str, Any]]:
+    if not path.exists(): return []
+    wb=openpyxl.load_workbook(path,data_only=False,read_only=True)
+    if sheet not in wb.sheetnames: wb.close(); return []
+    ws=wb[sheet]
+    rows=list(ws.iter_rows(values_only=True)); wb.close()
+    if not rows: return []
+    header_idx=0
+    for i,row in enumerate(rows[:6]):
+        cells=[str(x).strip().lower() for x in row if x is not None]
+        if any(x in {"unique id","unique_id","unique_id","parameter name","parameter_name","source id","scenario id","calc id","formula id"} for x in cells):
+            header_idx=i; break
+        if len(cells)>=3 and any("parameter" in x for x in cells):
+            header_idx=i; break
+    headers=[str(x).strip() if x is not None else f"Column {j+1}" for j,x in enumerate(rows[header_idx])]
+    out=[]
+    for row in rows[header_idx+1:]:
+        if not any(x is not None for x in row): continue
+        d={headers[i]:val(row[i]) for i in range(min(len(headers),len(row))) if headers[i]}
+        if any(v is not None for v in d.values()): out.append(d)
     return out
 
+def pick(d: dict, *names, default=None):
+    lower={str(k).strip().lower():v for k,v in d.items()}
+    for n in names:
+        if n.lower() in lower and lower[n.lower()] is not None: return lower[n.lower()]
+    return default
 
-def _quality_badge(raw: str | None) -> str:
-    s = (raw or '').upper()
-    if 'VERIFIED_OPENED' in s or 'INDIA (OEM VERIFIED)' in s or 'INDIAN_PRIMARY' in s:
-        return 'Source verified'
-    if 'PROXY' in s:
-        return 'Proxy'
-    if 'DERIVED' in s or 'CALCULATED' in s:
-        return 'Workbook-derived'
-    if 'ASSUMPTION' in s or 'SCENARIO' in s or 'ESTIMATE' in s:
-        return 'Estimated'
-    if 'PARTIAL' in s:
-        return 'Partial'
-    if 'MISSING' in s:
-        return 'Missing'
-    return 'Workbook-derived'
+def quality_badge(raw):
+    s=str(raw or "").upper()
+    if "VERIFIED_PRIMARY" in s: return "Source verified"
+    if "VERIFIED_SECONDARY" in s: return "Verified secondary"
+    if "PROXY" in s: return "Proxy"
+    if "ASSUMPTION" in s or "SCENARIO" in s: return "Estimated / scenario"
+    if "DERIVED" in s or "CALCULATED" in s: return "Workbook-derived"
+    if "UNAVAILABLE" in s or "MISSING" in s: return "Missing"
+    return "Classification not stated"
 
+def _first_matching(rows, terms):
+    for r in rows:
+        name=str(pick(r,"Parameter name","Parameter_Name","Parameter Name",default="")).lower()
+        if any(t in name for t in terms):
+            return pick(r,"Value",default=None)
+    return None
 
-def _load_legacy_material(material: str, filename: str, sheet: str) -> dict[str, Any] | None:
-    path = DATA / filename
-    if not path.exists():
-        return None
-    records = rows_from_sheet(path, sheet)
-    factor_options: list[dict[str, Any]] = []
-
-    if material == 'Copper':
-        for r in records:
-            unit = str(r.get('Unit', ''))
-            v = r.get('Value')
-            if isinstance(v, (int, float)) and ('kg CO2' in unit or 'tCO2' in unit):
-                factor_options.append({
-                    'name': r.get('Activity_or_Product', 'Emission factor'),
-                    'value': float(v),
-                    'unit': unit,
-                    'geography': r.get('Geography', ''),
-                    'year': r.get('Reference_Year', ''),
-                    'quality': r.get('Data_Quality_Classification', ''),
-                    'quality_badge': _quality_badge(r.get('Data_Quality_Classification')),
-                    'boundary': r.get('System_Boundary', ''),
-                    'source': r.get('Source_Document', filename),
-                    'stage': 'Raw material / Processing' if 'Cu' in unit or 'cathode' in unit or 'rod' in unit or 'conc' in unit or 'ore' in unit else 'Auxiliary (Grid/Transport)',
-                })
-    elif material == 'Graphite':
-        for r in records:
-            v = r.get('GWP100 (kg CO2e/kg)')
-            if isinstance(v, (int, float)):
-                factor_options.append({
-                    'name': r.get('Pathway', 'Graphite pathway'),
-                    'value': float(v),
-                    'unit': 'kg CO2e/kg',
-                    'geography': 'See source register',
-                    'year': 'Dataset reference',
-                    'quality': 'Pathway-specific',
-                    'quality_badge': 'Workbook-derived',
-                    'boundary': r.get('Functional Unit', ''),
-                    'source': filename,
-                    'stage': 'Raw material & Processing (BAM)',
-                })
-    elif material == 'Lithium':
-        for r in records:
-            if 'Global Warming' in str(r.get('Impact Category', '')):
-                v = r.get('Normalized Value (Low/Point)')
-                if not isinstance(v, (int, float)):
-                    v = r.get('Original Value (Low/Point)')
-                if isinstance(v, (int, float)):
-                    factor_options.append({
-                        'name': r.get('Product & Pathway', 'Lithium pathway'),
-                        'value': float(v),
-                        'unit': 'kg CO2e/kg (numerically equivalent t/t)',
-                        'geography': 'See source register',
-                        'year': 'See source register',
-                        'quality': 'Source-reported range point/low',
-                        'quality_badge': 'Workbook-derived',
-                        'boundary': r.get('System Boundary', ''),
-                        'source': filename,
-                        'stage': 'Raw material & Refining',
-                    })
-    elif material == 'Plastic':
-        for r in records:
-            v = r.get('GWP')
-            if isinstance(v, (int, float)):
-                factor_options.append({
-                    'name': f"{r.get('Polymer_Name', 'Polymer')} — {r.get('Country', '')}",
-                    'value': float(v),
-                    'unit': 'kg CO2e/kg (dataset unit as reported)',
-                    'geography': r.get('Country', ''),
-                    'year': 'See source register',
-                    'quality': 'Dataset-specific',
-                    'quality_badge': 'Proxy' if 'Global' in str(r.get('Country', '')) or 'Proxy' in str(r.get('Country', '')) else 'Workbook-derived',
-                    'boundary': r.get('Functional_Unit', ''),
-                    'source': filename,
-                    'stage': 'Raw material (Resin)',
-                })
-    elif material == 'Rubber':
-        wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
-        if '25_LCA_Calculation_Engine' in wb.sheetnames:
-            ws = wb['25_LCA_Calculation_Engine']
-            rr = list(ws.iter_rows(values_only=True))
-            headers = [str(x) if x is not None else '' for x in rr[0]]
-            for row in rr[1:]:
-                d = {headers[i]: row[i] for i in range(min(len(headers), len(row)))}
-                for key, label in [
-                    ('EF_A: Domestic-Max (kg CO2e/kg)', 'Domestic-max'),
-                    ('EF_B: India Hybrid Mix (kg CO2e/kg)', 'India hybrid'),
-                    ('EF_C: Import/High-LUC (kg CO2e/kg)', 'Import/high-LUC'),
-                    ('EF_D: Low-Carbon/EAF (kg CO2e/kg)', 'Low-carbon/EAF'),
-                ]:
-                    v = d.get(key)
-                    if isinstance(v, (int, float)):
-                        factor_options.append({
-                            'name': f"{d.get('Lifecycle Stage / Material', 'Rubber')} — {label}",
-                            'value': float(v),
-                            'unit': 'kg CO2e/kg',
-                            'geography': 'Scenario-specific',
-                            'year': 'See source register',
-                            'quality': 'Scenario / mixed source quality',
-                            'quality_badge': 'Estimated',
-                            'boundary': 'Raw material stage',
-                            'source': filename,
-                            'stage': 'Raw material',
-                        })
-        wb.close()
-
-    meta_map = {
-        'Copper': {
-            'category': 'Non-Ferrous Metal',
-            'subcategory': 'Conductor / Cathode / Wire Rod',
-            'functional_unit': '1 kg Cu / concentrate / rod (varies by factor)',
-            'geography_scope': 'India (HCL) & Global/EU benchmarks',
-            'system_boundary': 'Mining/Concentrate to Refined Cathode / Rod (varies by factor)',
-            'reference_year': 'FY 2023-26',
-            'is_component_specific': False,
-            'limitations': 'Secondary Indian copper cathode EF is missing in workbook; HCL Scope 1+2 covers mining/beneficiation only.',
-        },
-        'Graphite': {
-            'category': 'Battery Anode Material',
-            'subcategory': 'Natural & Synthetic Graphite BAM',
-            'functional_unit': '1 kg Battery Anode Material (BAM)',
-            'geography_scope': 'Global / China / Quebec / US GREET proxies',
-            'system_boundary': 'Cradle-to-gate (1 kg BAM)',
-            'reference_year': '2023',
-            'is_component_specific': False,
-            'limitations': 'India-specific primary BAM LCI is unavailable; regional proxies used.',
-        },
-        'Lithium': {
-            'category': 'Battery Cathode Precursor',
-            'subcategory': 'Li2CO3 / LiOH·H2O',
-            'functional_unit': '1 kg lithium compound (numerically equal to t/t)',
-            'geography_scope': 'Chile (Brine), Australia->China (Spodumene)',
-            'system_boundary': 'Cradle-to-delivery-gate (mine/well to port)',
-            'reference_year': '2023-2024',
-            'is_component_specific': False,
-            'limitations': 'No domestic Indian lithium refining LCI; cell/pack assembly not included.',
-        },
-        'Plastic': {
-            'category': 'Polymers',
-            'subcategory': 'Polyolefins, Engineering Plastics',
-            'functional_unit': '1 kg polymer resin at factory gate',
-            'geography_scope': 'India (OPaL) & Global/Regional proxies',
-            'system_boundary': 'Cradle-to-gate resin production',
-            'reference_year': 'Dataset reference',
-            'is_component_specific': False,
-            'limitations': 'Component-level moulding energy and part BOMs are not included.',
-        },
-        'Rubber': {
-            'category': 'Elastomers & Tyre Inputs',
-            'subcategory': 'NR, SBR, PBR, Carbon Black, Silica, Cord',
-            'functional_unit': '1 kg material input (tyre BOM mass not locked)',
-            'geography_scope': 'India / Import hybrid scenarios',
-            'system_boundary': 'Raw material stage (A1) per kg input',
-            'reference_year': 'Scenario-based',
-            'is_component_specific': False,
-            'limitations': 'Tyre mass per component and vulcanisation energy are unpopulated in calculation engine.',
-        },
-    }
-
-    return {
-        'name': material,
-        'file': filename,
-        'sheet': sheet,
-        'record_count': len(records),
-        'factors': factor_options[:100],
-        'preview': records[:12],
-        'metadata': meta_map[material],
-    }
-
-
-def _load_steel_material() -> dict[str, Any] | None:
-    path = DATA / 'steel_LCA_master.xlsx'
-    if not path.exists():
-        return None
-
-    goal_scope = rows_from_sheet(path, 'README_Goal_Scope')
-    applicability = rows_from_sheet(path, '1_Steel_Applicability')
-    producers = rows_from_sheet(path, '2_Producers_Facilities')
-    indian_raw = rows_from_sheet(path, '3_Indian_Raw_Materials')
-    imported_raw = rows_from_sheet(path, '4_Imported_Raw_Materials')
-    routes = rows_from_sheet(path, '5_Production_Routes')
-    process_inv = rows_from_sheet(path, '6_Process_Stage_Inventory')
-    ef_rows = rows_from_sheet(path, '8_Emission_Factors')
-    transport = rows_from_sheet(path, '9_Transportation')
-    eol_rows = rows_from_sheet(path, '10_Recycling_EoL')
-    sources = rows_from_sheet(path, '11_Source_Register')
-    assumptions = rows_from_sheet(path, '12_Assumptions_Limitations')
-    missing_gaps = rows_from_sheet(path, '13_Missing_Data_Gaps')
-
-    factor_options: list[dict[str, Any]] = []
-    for r in ef_rows:
-        v = to_float(r.get('Value'))
-        if v is None:
-            continue
-        pg = str(r.get('Pathway_Group', ''))
-        unit = str(r.get('Unit', ''))
-        data_nature = str(r.get('Data_Nature', ''))
-        ver_status = str(r.get('Verification_Status', ''))
-        badge = _quality_badge(f'{ver_status} {data_nature}')
-        if 'PROXY' in data_nature.upper():
-            badge = 'Proxy'
-        elif 'CORPORATE' in str(r.get('System_Boundary', '')).upper():
-            badge = 'Source verified (Scope 1+2 only)'
-
+def load_material(name, filename, fallback_fu):
+    path=DATA/filename
+    if not path.exists(): return None
+    sheets={s:read_sheet(path,s) for s in [
+        "01_SCOPE","02_SPECIFICATION","03_COMPONENT_BOM","04_SUPPLY_CHAIN",
+        "05_RAW_MATERIAL_LCI","06_PROCESSING_LCI","07_TRANSPORT_LCI",
+        "08_EMISSION_FACTORS","09_USE_PHASE","10_RECYCLING_EOL",
+        "11_SOURCE_REGISTER","12_ASSUMPTIONS","13_DATA_GAPS",
+        "14_SCENARIOS","15_CALCULATION_ENGINE","16_RESULTS"
+    ]}
+    scope=sheets["01_SCOPE"]
+    fu=_first_matching(scope,["functional unit","declared unit","reference flow","material-level"]) or fallback_fu
+    factor_options=[]
+    for r in sheets["08_EMISSION_FACTORS"]:
+        raw_value=pick(r,"Value")
+        v=to_float(raw_value)
+        if v is None: continue
+        unit=str(pick(r,"Unit",default="Unit not specified"))
+        quality=pick(r,"Data quality status","Data_Quality_Status",default="Not stated")
+        stage=pick(r,"Lifecycle stage","Lifecycle_Stage",default="")
         factor_options.append({
-            'ef_id': r.get('EF_ID', ''),
-            'name': f"{r.get('Process_Represented', 'Steel factor')} [{pg}]",
-            'pathway_group': pg,
-            'value': v,
-            'unit': unit,
-            'geography': r.get('Geography', 'India'),
-            'year': r.get('Reporting_Year', ''),
-            'quality': f"{ver_status} · {data_nature}",
-            'quality_badge': badge,
-            'boundary': r.get('System_Boundary', ''),
-            'upstream_included': r.get('Upstream_Energy_Included', ''),
-            'gwp_basis': r.get('GWP_Basis', ''),
-            'source_id': r.get('Source_ID', ''),
-            'source': f"steel_LCA_master.xlsx ({r.get('Source_ID', '')}, {r.get('Exact_Location', '')})",
-            'limitations': r.get('Limitations', ''),
-            'stage': 'Finished Coil (A1-A3)' if 'Finished' in pg else ('Crude Steel (tcs)' if 'Crude' in pg else 'Auxiliary'),
+            "name":str(pick(r,"Parameter name","Parameter_Name",default="Emission factor")),
+            "value":v,"unit":unit,
+            "geography":pick(r,"Geography",default="Not stated"),
+            "year":pick(r,"Data year","Data_Year",default="Not stated"),
+            "quality":quality,"quality_badge":quality_badge(quality),
+            "boundary":stage or "See workbook scope",
+            "source":pick(r,"Source URL/document","Source_URL_or_Document","Source URL / Document",default=pick(r,"Source ID","Source_ID",default=filename)),
+            "source_id":pick(r,"Source ID","Source_ID",default=""),
+            "stage":stage,"limitations":pick(r,"Limitations",default=""),
+            "gwp_basis":"CO2-only" if "co2/" in unit.lower() and "co2e" not in unit.lower() else ("CO2e" if "co2e" in unit.lower() else "As reported"),
         })
+    stages=[]
+    record_count=0
+    for sheet,stage_label in SHEET_STAGES:
+        rows=sheets[sheet]; record_count+=len(rows)
+        for r in rows:
+            v=to_float(pick(r,"Value"))
+            if v is None: continue
+            parameter=pick(r,"Parameter name","Parameter_Name",default="Inventory parameter")
+            unit=pick(r,"Unit",default="Unit not specified")
+            stages.append({
+                "stage":pick(r,"Lifecycle stage","Lifecycle_Stage",default=stage_label) or stage_label,
+                "parameter":parameter,"value":v,"unit":unit,
+                "geography":pick(r,"Geography",default="Not stated"),
+                "nature":quality_badge(pick(r,"Data quality status","Data_Quality_Status",default="")),
+                "source":pick(r,"Source ID","Source_ID",default=""),
+            })
+    for sh in sheets: record_count+=len(sheets[sh])
+    metadata={
+        "category": "Material / component LCA dataset",
+        "subcategory": name,
+        "functional_unit": str(fu),
+        "geography_scope": ", ".join(dict.fromkeys(str(pick(r,"Geography",default="")).strip() for r in sheets["08_EMISSION_FACTORS"] if pick(r,"Geography") not in (None,""))) or "See workbook",
+        "system_boundary": "See workbook 01_SCOPE; lifecycle modules preserved per source",
+        "reference_year": ", ".join(dict.fromkeys(str(pick(r,"Data year","Data_Year",default="")).strip() for r in sheets["08_EMISSION_FACTORS"] if pick(r,"Data year","Data_Year") not in (None,""))) or "See workbook",
+        "is_component_specific": name=="Aluminium (Wheel)",
+        "limitations": "; ".join(str(pick(r,"Description",default=pick(r,"Parameter",default=""))) for r in sheets["12_ASSUMPTIONS"][:2]) or "See workbook assumptions and data gaps.",
+    }
+    material={
+        "name":name,"file":filename,"sheet":"08_EMISSION_FACTORS",
+        "record_count":record_count,"factors":factor_options,"preview":sheets["08_EMISSION_FACTORS"][:12],
+        "metadata":metadata,
+        "stage_records":stages,
+        "assumptions":sheets["12_ASSUMPTIONS"],"data_gaps":sheets["13_DATA_GAPS"],
+        "scenarios":sheets["14_SCENARIOS"],"results":sheets["16_RESULTS"],
+        "supply_chain":sheets["04_SUPPLY_CHAIN"],"source_register":sheets["11_SOURCE_REGISTER"],
+    }
+    if name=="Steel":
+        material["steel_details"]={
+            "goal_scope":sheets["01_SCOPE"],"applicability":sheets["02_SPECIFICATION"],
+            "producers":[],"indian_raw_materials":sheets["05_RAW_MATERIAL_LCI"],
+            "imported_raw_materials":[],"production_routes":[],"process_inventory":sheets["06_PROCESSING_LCI"],
+            "transportation":sheets["07_TRANSPORT_LCI"],"recycling_eol":sheets["10_RECYCLING_EOL"],
+            "sources":sheets["11_SOURCE_REGISTER"],"supply_chain":sheets["04_SUPPLY_CHAIN"],"assumptions":sheets["12_ASSUMPTIONS"],
+            "missing_gaps":sheets["13_DATA_GAPS"],
+        }
+    if name=="Aluminium (Wheel)":
+        material["wheel_details"]=build_wheel_details(sheets)
+    return material
 
+def build_wheel_details(sheets):
+    def find_value(sheet, terms, default=None):
+        return _first_matching(sheets.get(sheet,[]),terms) or default
+    spec=sheets["02_SPECIFICATION"]
+    mass=to_float(find_value("02_SPECIFICATION",["mass per rim"])) or 10.5
+    qty=to_float(find_value("02_SPECIFICATION",["wheel rim quantity"])) or 4
+    base, improved=wheel_scenario_calcs(sheets,0.0,0.675),wheel_scenario_calcs(sheets,0.4,0.04)
+    scenarios=[
+        {"scenario":"Base (100% primary + CEA v22.0)","primary_source":"Hindalco primary EF","cradle_to_gate_ghg_kgco2e":base["ctg"],"cradle_to_gate_energy_mj":None,"reduction_pct":0.0},
+        {"scenario":"Improved (40% scrap + renewable PPA)","primary_source":"Hindalco + secondary aluminium","cradle_to_gate_ghg_kgco2e":improved["ctg"],"cradle_to_gate_energy_mj":None,"reduction_pct":round((base["ctg"]-improved["ctg"])/base["ctg"]*100,2) if base["ctg"] else None},
+    ]
+    stage_rows=[]
+    for key,label in [("raw","A1 Raw material"),("a2","A2 Inbound transport"),("a3","A3 Foundry processing"),("a4","A4 OEM transport"),("a5","A5 Assembly"),("b","B1-B7 Use phase (CO2-only)"),("c","C1-C4 End-of-life")]:
+        stage_rows.append({"stage":label,"base_cutoff":base[key],"improved_cutoff":improved[key],"base_avoided_burden":None,"improved_avoided_burden":None})
     return {
-        'name': 'Steel',
-        'file': 'steel_LCA_master.xlsx',
-        'sheet': '8_Emission_Factors',
-        'record_count': len(ef_rows) + len(applicability) + len(producers) + len(routes) + len(eol_rows),
-        'factors': factor_options,
-        'preview': ef_rows[:12],
-        'metadata': {
-            'category': 'Ferrous Structural Metal',
-            'subcategory': 'Carbon, HSLA & AHSS Candidate Grades (4W EV Chassis)',
-            'functional_unit': '1 t crude steel (tcs) OR 1 t finished coil (tfs) — kept strictly separate',
-            'geography_scope': 'India (MoS/GSI FY24, Corporate BRSR) + Worldsteel Asia Proxy (HRC/CRC/HDG)',
-            'system_boundary': 'Crude steel gate / Corporate Scope 1+2 / Finished coil Cradle-to-Gate (A1-A3)',
-            'reference_year': 'FY2023-24 to FY2025-26',
-            'is_component_specific': False,
-            'limitations': '4W EV chassis BOM mass, grade-wise shares, stamping energy, and OEM transport distances are missing; crude steel (tcs) cannot be equated 1:1 to finished automotive coil (tfs).',
-        },
-        'steel_details': {
-            'goal_scope': goal_scope,
-            'applicability': applicability,
-            'producers': producers,
-            'indian_raw_materials': indian_raw,
-            'imported_raw_materials': imported_raw,
-            'production_routes': routes,
-            'process_inventory': process_inv,
-            'transportation': transport,
-            'recycling_eol': eol_rows,
-            'sources': sources,
-            'assumptions': assumptions,
-            'missing_gaps': missing_gaps,
-        },
+        "functional_unit":f"{qty:g} cast alloy wheel rims per vehicle ({mass:g} kg/rim)",
+        "wheel_mass_kg":mass,"wheel_quantity":qty,"goal_scope":sheets["01_SCOPE"],
+        "scenarios":scenarios,"stage_breakdown":stage_rows,"use_phase_extension":[],
+        "inputs":sheets["02_SPECIFICATION"]+sheets["03_COMPONENT_BOM"]+sheets["05_RAW_MATERIAL_LCI"]+sheets["06_PROCESSING_LCI"]+sheets["07_TRANSPORT_LCI"],
     }
 
+def wheel_scenario_calcs(sheets,scrap=0.0,grid=0.675,primary_ef=None):
+    def v(sh,terms,default):
+        return to_float(_first_matching(sheets.get(sh,[]),terms)) if _first_matching(sheets.get(sh,[]),terms) is not None else default
+    mass_rim=v("02_SPECIFICATION",["mass per rim"],10.5)
+    qty=v("02_SPECIFICATION",["wheel rim quantity"],4)
+    mass=mass_rim*qty
+    gross=mass/(1-v("03_COMPONENT_BOM",["net foundry metal loss"],0.08))
+    primary=primary_ef if primary_ef is not None else v("05_RAW_MATERIAL_LCI",["hindalco primary aluminium"],17.06)
+    secondary=v("05_RAW_MATERIAL_LCI",["secondary recycled al ingot"],0.5)
+    road=v("08_EMISSION_FACTORS",["road freight hdv"],0.1068)
+    rail=v("08_EMISSION_FACTORS",["rail freight"],0.00996)
+    gas=v("08_EMISSION_FACTORS",["foundry natural gas"],0.0561)
+    electricity=v("06_PROCESSING_LCI",["foundry electricity"],4)
+    gas_mj=v("06_PROCESSING_LCI",["foundry natural gas"],5.86)
+    road_in=v("07_TRANSPORT_LCI",["raw ingot to foundry distance (road)"],450)
+    rail_in=v("07_TRANSPORT_LCI",["raw ingot to foundry distance (rail)"],800)
+    road_oem=v("07_TRANSPORT_LCI",["foundry to oem distance"],250)
+    eol_road=v("07_TRANSPORT_LCI",["eol transport"],100)
+    raw=gross*((1-scrap)*primary+scrap*secondary)
+    a2=(gross/1000)*(road_in*road+rail_in*rail)
+    a3=mass*(electricity*grid+gas_mj*gas)
+    a4=(mass/1000)*road_oem*road
+    a5=0.0
+    service=v("09_USE_PHASE",["vehicle service life"],150000)
+    slope=v("09_USE_PHASE",["ev mass-induced energy slope"],0.45)
+    use_kwh=(mass/100)*slope*(service/100)
+    b=use_kwh*grid
+    collection=v("10_RECYCLING_EOL",["collection / recovery rate"],0.9)
+    shred=v("10_RECYCLING_EOL",["shredding & sorting electricity"],0.05)
+    landfill=v("10_RECYCLING_EOL",["landfill disposal ef"],0.015)
+    c2=(mass/1000)*eol_road*road
+    c3=mass*collection*shred*grid
+    c4=mass*(1-collection)*landfill
+    c=c2+c3+c4
+    return {"raw":raw,"a2":a2,"a3":a3,"a4":a4,"a5":a5,"b":b,"c":c,"ctg":raw+a2+a3+a4+a5,"ctgr":raw+a2+a3+a4+a5+b+c,"gross_kg":gross,"mass_kg":mass,"use_kwh":use_kwh}
 
-def _load_wheel_data() -> dict[str, Any] | None:
-    path = DATA / 'wheel_LCA_master_v2.xlsx'
-    if not path.exists():
-        return None
+def load_all_data():
+    materials=[]
+    for name,filename,fu in SPECS:
+        m=load_material(name,filename,fu)
+        if m: materials.append(m)
+    by={m["name"]:m for m in materials}
+    return {"materials":materials,"steel":by.get("Steel"),"wheel":by.get("Aluminium (Wheel)")}
 
-    wb = openpyxl.load_workbook(path, data_only=True, read_only=True)
+def build_insights(dataset):
+    metas=[]; gwp=[]; industry=[]
+    for m in dataset["materials"]:
+        stages=m.get("stage_records",[])
+        metas.append({"name":m["name"],"functional_unit":m["metadata"]["functional_unit"],
+                      "gwp_count":len(m["factors"]),
+                      "proxy_count":sum(1 for f in m["factors"] if f["quality_badge"]=="Proxy"),
+                      "stages":stages})
+        for f in m["factors"]:
+            gwp.append({"material":m["name"],"label":f["name"],"value":f["value"],"unit":f["unit"],
+                        "geography":f["geography"],"nature":f["quality_badge"],
+                        "functional_unit":m["metadata"]["functional_unit"],"boundary":f["boundary"],"source":f["source"]})
+    return {"materials":metas,"gwp_comparison":gwp,"stage_data":[],"tyre_composition":[],"industry":industry,
+            "notes":["Values retain workbook units and boundaries.","CO2-only and CO2e values are not combined or relabelled.","Formula cells that depend on workbook references are not treated as numeric unless independently calculated.","Missing and assumption-based inputs remain explicitly labelled."]}
 
-    # Goal_Scope
-    ws_gs = wb['Goal_Scope']
-    goal_scope = []
-    for i, r in enumerate(ws_gs.iter_rows(values_only=True)):
-        if i >= 4 and len(r) >= 2 and r[0] is not None:
-            goal_scope.append({'field': val(r[0]), 'value': val(r[1]), 'notes': val(r[2]) if len(r) > 2 else None})
-
-    # Inputs
-    inputs = rows_from_sheet(path, 'Inputs', max_header_scan=6)
-
-    # EF_Database
-    ef_db = rows_from_sheet(path, 'EF_Database', max_header_scan=6)
-
-    # Results
-    ws_res = wb['Results']
-    res_rows = list(ws_res.iter_rows(values_only=True))
-    scenarios = []
-    for r in res_rows[5:10]:
-        if len(r) >= 6 and r[0] is not None:
-            scenarios.append({
-                'scenario': val(r[0]),
-                'primary_source': val(r[1]),
-                'electricity_source': val(r[2]),
-                'cradle_to_gate_ghg_kgco2e': to_float(r[3]),
-                'cradle_to_gate_energy_mj': to_float(r[4]),
-                'reduction_pct': round((to_float(r[5]) or 0.0) * 100.0, 4),
-            })
-
-    stage_breakdown = []
-    for r in res_rows[13:19]:
-        if len(r) >= 5 and r[0] is not None:
-            stage_breakdown.append({
-                'stage': val(r[0]),
-                'base_cutoff': to_float(r[1]),
-                'improved_cutoff': to_float(r[2]),
-                'base_avoided_burden': to_float(r[3]),
-                'improved_avoided_burden': to_float(r[4]),
-            })
-
-    use_phase_extension = []
-    for r in res_rows[22:24]:
-        if len(r) >= 6 and r[0] is not None:
-            use_phase_extension.append({
-                'case': val(r[0]),
-                'fuel_slope_l_per_100km_100kg': to_float(r[1]),
-                'service_life_km': to_float(r[2]),
-                'fuel_ef': val(r[3]),
-                'lifetime_fuel_ghg_kgco2e': to_float(r[4]),
-                'status': val(r[5]),
-            })
-
-    # Interpretation
-    ws_int = wb['Interpretation']
-    int_rows = list(ws_int.iter_rows(values_only=True))
-    interpretation = []
-    for r in int_rows[5:10]:
-        if len(r) >= 6 and r[0] is not None:
-            interpretation.append({
-                'stage': val(r[0]),
-                'base_kgco2e': to_float(r[1]),
-                'base_share_pct': round((to_float(r[2]) or 0.0) * 100.0, 2) if to_float(r[2]) is not None else None,
-                'improved_kgco2e': to_float(r[3]),
-                'improved_share_pct': round((to_float(r[4]) or 0.0) * 100.0, 2) if to_float(r[4]) is not None else None,
-                'hotspot_class': val(r[5]),
-            })
-
-    wb.close()
-
-    factor_options = []
-    for r in ef_db:
-        v = to_float(r.get('GHG_kgCO2e_per_unit'))
-        if v is None:
-            continue
-        factor_options.append({
-            'name': f"{r.get('Process', 'Process')} [{r.get('Category', '')}]",
-            'value': v,
-            'unit': f"kg CO2e/{r.get('Unit', 'unit')}",
-            'geography': r.get('INDIA/PROXY', 'INDIA'),
-            'year': r.get('Year', ''),
-            'quality': r.get('INDIA/PROXY', ''),
-            'quality_badge': _quality_badge(str(r.get('INDIA/PROXY', ''))),
-            'boundary': f"Wheel LCA ({r.get('Category', '')})",
-            'source': f"wheel_LCA_master_v2.xlsx — {r.get('Source', '')}",
-            'stage': r.get('Category', ''),
-            'energy_mj_per_unit': to_float(r.get('Energy_MJ_per_unit')),
-            'notes': r.get('Technical Notes', ''),
+def build_overview_payload(dataset):
+    materials=dataset["materials"]
+    # Stage availability from extracted, numeric records. Values are not summed across incompatible units.
+    material_lifecycle=[]
+    for m in materials:
+        rec=m.get("stage_records",[])
+        def has(term):
+            return any(term in str(x.get("stage","")).lower() for x in rec)
+        # For the matrix, stage availability is a boolean marker (1) only; not an emissions total.
+        material_lifecycle.append({
+            "material":m["name"],"unit":m["metadata"]["functional_unit"],"functional_unit":m["metadata"]["functional_unit"],
+            "boundary":m["metadata"]["system_boundary"],"data_quality":"Workbook records; source classifications preserved",
+            "is_comparable_per_kg":m["name"] not in ("Aluminium (Wheel)","Steel"),
+            "raw_material":1 if has("a1") or has("raw") else None,
+            "processing":1 if has("a3") or has("process") else None,
+            "manufacturing":1 if has("manufactur") or has("assembly") else None,
+            "transportation":1 if has("a2") or has("a4") or has("transport") else None,
+            "use_phase":1 if has("b1") or has("use") else None,
+            "end_of_life":1 if has("c1") or has("eol") or has("end-of-life") else None,
+            "coverage_count":sum(1 for k in ["raw_material","processing","manufacturing","transportation","use_phase","end_of_life"] if ({
+                "raw_material":1 if has("a1") or has("raw") else None,
+                "processing":1 if has("a3") or has("process") else None,
+                "manufacturing":1 if has("manufactur") or has("assembly") else None,
+                "transportation":1 if has("a2") or has("a4") or has("transport") else None,
+                "use_phase":1 if has("b1") or has("use") else None,
+                "end_of_life":1 if has("c1") or has("eol") or has("end-of-life") else None
+            }[k] is not None)),
+            "missing_stages":[],"note":"Availability indicates that a numeric inventory record exists; it is not an emissions contribution."
         })
-
-    return {
-        'name': 'Aluminium (Wheel)',
-        'file': 'wheel_LCA_master_v2.xlsx',
-        'sheet': 'Results',
-        'record_count': len(ef_db) + len(inputs) + len(scenarios) + len(stage_breakdown),
-        'factors': factor_options,
-        'preview': ef_db[:12],
-        'metadata': {
-            'category': 'Component-Specific LCA (Cast Aluminium Alloy Wheel)',
-            'subcategory': '15x6J Cast A356.2 Alloy Wheel (Not generic vehicle aluminium)',
-            'functional_unit': '1 cast aluminium alloy wheel (10.5 kg finished mass, 150,000 km service life)',
-            'geography_scope': 'India (NITI Aayog, Vedanta SDR, CEA v20, SSWL Mehsana)',
-            'system_boundary': 'Headline Cradle-to-Gate (Stages 1–3) + Separate Stage 5 EoL (Cut-off & Avoided Burden); Stage 4 Use Phase is illustrative only',
-            'reference_year': '2021–2026',
-            'is_component_specific': True,
-            'limitations': 'Foundry electricity (4.0 kWh/kg) uses European RONAL proxy; Use Phase fuel-mass slope is illustrative/unvalidated and excluded from headline totals.',
-        },
-        'wheel_details': {
-            'functional_unit': '1 cast aluminium alloy wheel (10.5 kg finished mass)',
-            'wheel_mass_kg': 10.5,
-            'net_foundry_loss': 0.08,
-            'ingot_required_kg': 11.34,
-            'goal_scope': goal_scope,
-            'scenarios': scenarios,
-            'stage_breakdown': stage_breakdown,
-            'use_phase_extension': use_phase_extension,
-            'interpretation': interpretation,
-            'inputs': inputs,
-            'ef_database': ef_db,
-        },
-    }
-
-
-def load_all_data() -> dict[str, Any]:
-    materials: list[dict[str, Any]] = []
-    for name, (filename, sheet) in LEGACY_FILES.items():
-        m = _load_legacy_material(name, filename, sheet)
-        if m:
-            materials.append(m)
-
-    steel = _load_steel_material()
-    if steel:
-        materials.append(steel)
-
-    wheel = _load_wheel_data()
-    if wheel:
-        materials.append(wheel)
-
-    return {
-        'materials': materials,
-        'steel': steel,
-        'wheel': wheel,
-    }
-
-
-def build_overview_payload(dataset: dict[str, Any]) -> dict[str, Any]:
-    materials = dataset['materials']
-    wheel = dataset.get('wheel')
-    steel = dataset.get('steel')
-
-    # Material-wise lifecycle coverage & representative verified values (never mixing incompatible units silently)
-    material_lifecycle = [
-        {
-            'material': 'Steel',
-            'unit': 'kg CO2/kg crude steel (tcs) | kg CO2e/kg finished coil (tfs)',
-            'functional_unit': '1 kg crude steel (tcs) / 1 kg finished coil (tfs)',
-            'boundary': 'Crude Steel Gate & Asia Finished Coil A1-A3',
-            'data_quality': 'Source verified (India crude) / Proxy (Asia coil)',
-            'is_comparable_per_kg': True,
-            'raw_material': 2.54,  # Indian Steel National Avg 2.54 tCO2/tcs (= kg/kg)
-            'processing': 2.34,    # Worldsteel Asia HRC Cradle-to-Gate 2.34 tCO2e/t
-            'manufacturing': None, # Stamping energy missing (GAP-STL-002)
-            'transportation': None,# Plant-to-OEM distances missing (GAP-STL-004)
-            'use_phase': None,
-            'end_of_life': -1.52,  # Worldsteel Asia Module D HRC credit (-1.52 tCO2e/t)
-            'coverage_count': 3,
-            'missing_stages': ['Manufacturing (stamping)', 'Transportation (A4)', 'Use phase'],
-            'note': 'National crude avg 2.54 tCO2/tcs (FY24) & Asia HRC A1-A3 proxy 2.34 tCO2e/t. Crude steel != finished coil.',
-        },
-        {
-            'material': 'Aluminium (Wheel)',
-            'unit': 'kg CO2e / 10.5 kg wheel',
-            'functional_unit': '1 cast aluminium alloy wheel (10.5 kg)',
-            'boundary': 'Cradle-to-Gate (Stages 1-3) + Stage 5 EoL (Cut-off)',
-            'data_quality': 'Workbook-derived (Component-specific)',
-            'is_comparable_per_kg': False,
-            'raw_material': 232.47,
-            'processing': None,
-            'manufacturing': 33.985833,
-            'transportation': 0.91570752,
-            'use_phase': None,     # Illustrative only (71.56), excluded from headline
-            'end_of_life': 0.3592575,
-            'coverage_count': 4,
-            'missing_stages': ['Use phase (illustrative only, unvalidated)'],
-            'note': 'Component-specific (1 wheel = 10.5 kg). Not comparable 1:1 with per-kg material intensities.',
-        },
-        {
-            'material': 'Copper',
-            'unit': 'kg CO2e / kg cathode',
-            'functional_unit': '1 kg refined copper cathode',
-            'boundary': 'Mining to Refined Cathode (Global) / HCL Mining Scope 1+2',
-            'data_quality': 'Source verified / Global proxy',
-            'is_comparable_per_kg': True,
-            'raw_material': 3.63801,
-            'processing': 1.907,   # EU Wire Rod 37% recycled
-            'manufacturing': None,
-            'transportation': None,
-            'use_phase': None,
-            'end_of_life': None,   # Secondary Copper Cathode India is None
-            'coverage_count': 2,
-            'missing_stages': ['Manufacturing', 'Transportation', 'Use phase', 'End-of-life (India secondary missing)'],
-            'note': 'Global refined cathode 3.638 kg CO2e/kg; EU wire rod 1.907 kg CO2e/kg. Indian secondary cathode EF missing.',
-        },
-        {
-            'material': 'Graphite',
-            'unit': 'kg CO2e / kg BAM',
-            'functional_unit': '1 kg Battery Anode Material (BAM)',
-            'boundary': 'Cradle-to-Gate (1 kg BAM)',
-            'data_quality': 'Proxy (China/GREET/Quebec)',
-            'is_comparable_per_kg': True,
-            'raw_material': 6.39,  # Natural Graphite BAM GREET 2023 (China Industrial: 9.616)
-            'processing': None,
-            'manufacturing': None,
-            'transportation': None,
-            'use_phase': None,
-            'end_of_life': None,
-            'coverage_count': 1,
-            'missing_stages': ['Manufacturing (cell/pack)', 'Transportation', 'Use phase', 'End-of-life'],
-            'note': 'GREET 2023 Natural Graphite BAM 6.39 kg CO2e/kg (China Industrial 9.616). India primary BAM unavailable.',
-        },
-        {
-            'material': 'Lithium',
-            'unit': 'kg CO2e / kg compound',
-            'functional_unit': '1 kg Li2CO3 / LiOH·H2O',
-            'boundary': 'Cradle-to-delivery-gate (mine/well to port)',
-            'data_quality': 'Workbook-derived (Chile/AU-CN)',
-            'is_comparable_per_kg': True,
-            'raw_material': 2.7,   # Li2CO3 Brine Chile 2.7 (Spodumene AU->CN 20.4)
-            'processing': None,
-            'manufacturing': None,
-            'transportation': None,
-            'use_phase': None,
-            'end_of_life': None,
-            'coverage_count': 1,
-            'missing_stages': ['Cell manufacturing', 'Transportation (to India)', 'Use phase', 'End-of-life'],
-            'note': 'Brine Li2CO3 (Chile) 2.7 kg CO2e/kg; Spodumene (AU->CN) 20.4 kg CO2e/kg.',
-        },
-        {
-            'material': 'Rubber',
-            'unit': 'kg CO2e / kg input',
-            'functional_unit': '1 kg elastomer/rubber input',
-            'boundary': 'Raw material stage (A1)',
-            'data_quality': 'Estimated (Scenario mix)',
-            'is_comparable_per_kg': True,
-            'raw_material': 3.05,  # Natural Rubber India Hybrid Mix 3.05
-            'processing': None,
-            'manufacturing': None,
-            'transportation': None,
-            'use_phase': None,
-            'end_of_life': None,
-            'coverage_count': 1,
-            'missing_stages': ['Manufacturing (vulcanisation)', 'Transportation', 'Use phase', 'End-of-life'],
-            'note': 'Natural Rubber India Hybrid Mix 3.05 kg CO2e/kg (Domestic-max 0.45; Import 7.30). Tyre BOM missing.',
-        },
-        {
-            'material': 'Plastic',
-            'unit': 'kg CO2e / kg polymer',
-            'functional_unit': '1 kg polymer resin at factory gate',
-            'boundary': 'Cradle-to-Gate resin production',
-            'data_quality': 'Source verified (India OPaL) / Proxy',
-            'is_comparable_per_kg': True,
-            'raw_material': 1.097, # Mixed Polyolefins India (OPaL) 1.097
-            'processing': None,
-            'manufacturing': None,
-            'transportation': None,
-            'use_phase': None,
-            'end_of_life': None,
-            'coverage_count': 1,
-            'missing_stages': ['Moulding / Manufacturing', 'Transportation', 'Use phase', 'End-of-life'],
-            'note': 'India Mixed Polyolefins 1.097 kg CO2e/kg; PP Global proxy 1.25 kg CO2e/kg.',
-        },
+    wheel=dataset.get("wheel")
+    wd=wheel.get("wheel_details",{}) if wheel else {}
+    sc=wd.get("scenarios",[])
+    components=[
+      {"id":"wheel","name":"Aluminium Alloy Wheels (4 rims)","status":"Data available","status_tone":"verified",
+       "functional_unit":"4 cast A356.2 alloy rims per MG Windsor EV reference vehicle (10.5 kg/rim)",
+       "boundary":"A1-A5 + B1-B7 + C1-C4; Module D separate",
+       "baseline_kgco2e":sc[0]["cradle_to_gate_ghg_kgco2e"] if sc else None,
+       "improved_kgco2e":sc[1]["cradle_to_gate_ghg_kgco2e"] if len(sc)>1 else None,
+       "reduction_pct":sc[1]["reduction_pct"] if len(sc)>1 else None,
+       "materials":["Aluminium (A356.2)"],"summary":"Workbook provides a 4-rim reference-vehicle model. Use-phase is reported as CO2-only; Module D is separate.",
+       "missing_requirements":["Mass and composition are engineering assumptions in the workbook; verify with OEM/BOM evidence before external reporting."]},
+      {"id":"chassis","name":"EV Chassis / Structural Backbone","status":"BOM required","status_tone":"pending",
+       "functional_unit":"1 passenger 4-wheeler EV chassis backbone","boundary":"Component footprint blocked until verified BOM and compatible CO2/CO2e stages are available",
+       "baseline_kgco2e":None,"improved_kgco2e":None,"reduction_pct":None,
+       "materials":["Steel"],"summary":"Steel material factors and candidate grade information are available; chassis BOM mass and grade shares are not established.",
+       "missing_requirements":["Verified chassis mass and grade-level BOM","Compatible finished-coil product LCI and forming energy","OEM transport distances"]},
+      {"id":"battery","name":"EV Battery Pack","status":"Partial assessment","status_tone":"partial",
+       "functional_unit":"1 EV traction battery pack (BOM not established)","boundary":"Material-level factors only; pack total not calculated",
+       "baseline_kgco2e":None,"improved_kgco2e":None,"reduction_pct":None,
+       "materials":["Lithium","Graphite","Copper","Plastic"],"summary":"Battery precursor and material factors are available, but pack chemistry/BOM and cell assembly inventories are incomplete.",
+       "missing_requirements":["Verified cell chemistry and pack BOM","Cell and pack manufacturing inventory","Battery recycling inventory"]},
+      {"id":"tyres","name":"EV Tyres","status":"Partial assessment","status_tone":"partial",
+       "functional_unit":"1 passenger EV tyre (verified BOM pending)","boundary":"Raw-material factors only; component total not calculated",
+       "baseline_kgco2e":None,"improved_kgco2e":None,"reduction_pct":None,
+       "materials":["Rubber","Plastic","Steel"],"summary":"Rubber and related material factors are available; tyre mass composition and curing energy remain unverified.",
+       "missing_requirements":["Verified tyre BOM by material","Vulcanisation electricity/steam","Use-phase and end-of-life inventory"]},
     ]
-
-    wheel_details = wheel['wheel_details'] if wheel else {}
-    steel_details = steel['steel_details'] if steel else {}
-
-    components = [
-        {
-            'id': 'wheel',
-            'name': 'Aluminium Alloy Wheel',
-            'status': 'Data available',
-            'status_tone': 'verified',
-            'functional_unit': '1 cast aluminium alloy wheel (10.5 kg)',
-            'boundary': 'Cradle-to-Gate (Stages 1–3) + Separate Stage 5 EoL',
-            'baseline_kgco2e': 267.3715405,
-            'improved_kgco2e': 124.0515805,
-            'reduction_pct': 53.60,
-            'materials': ['Aluminium (A356.2)'],
-            'summary': 'Complete component LCA with 5 scenarios, Cut-off vs Avoided-Burden EoL, and 15 traceable LCI inputs.',
-            'missing_requirements': ['Foundry electricity uses European proxy (4.0 kWh/kg); Use-phase fuel slope is illustrative only.'],
-        },
-        {
-            'id': 'chassis',
-            'name': 'EV Chassis / Structural Backbone',
-            'status': 'BOM required',
-            'status_tone': 'pending',
-            'functional_unit': '1 Passenger 4-Wheeler EV chassis backbone',
-            'boundary': 'Blocked until Gate 1 BOM is locked',
-            'baseline_kgco2e': None,
-            'improved_kgco2e': None,
-            'reduction_pct': None,
-            'materials': ['Steel (HSLA, AHSS, HRPO)', 'Aluminium'],
-            'summary': '7 candidate Indian steel grades and FY24 production-route factors available, but component footprint cannot be calculated without BOM mass.',
-            'missing_requirements': [
-                'Exact 4W EV chassis mass & grade-wise BOM (GAP-STL-001)',
-                'Automotive stamping energy & scrap yield (GAP-STL-002)',
-                'India-specific grade-level finished coil LCI (GAP-STL-003)',
-                'Plant-to-OEM transport distances (GAP-STL-004)',
-            ],
-        },
-        {
-            'id': 'battery',
-            'name': 'EV Battery Pack',
-            'status': 'Partial assessment',
-            'status_tone': 'partial',
-            'functional_unit': '1 EV traction battery pack (kWh / kg basis pending)',
-            'boundary': 'Material-level factors only (A1/precursor)',
-            'baseline_kgco2e': None,
-            'improved_kgco2e': None,
-            'reduction_pct': None,
-            'materials': ['Lithium', 'Graphite', 'Copper', 'Aluminium', 'Plastic'],
-            'summary': 'Precursor material factors (Li2CO3, LiOH, Graphite BAM, Copper) are loaded; cell/pack BOM and assembly energy are missing.',
-            'missing_requirements': [
-                'Cell chemistry & pack Bill of Materials (cathode, electrolyte, separator, housing)',
-                'Cell & pack manufacturing electricity consumption in India',
-                'Battery pack end-of-life recycling/hydrometallurgical inventory',
-            ],
-        },
-        {
-            'id': 'tyres',
-            'name': 'EV Tyres',
-            'status': 'Partial assessment',
-            'status_tone': 'partial',
-            'functional_unit': '1 passenger EV tyre (mass BOM pending)',
-            'boundary': 'Raw material EFs only (A1)',
-            'baseline_kgco2e': None,
-            'improved_kgco2e': None,
-            'reduction_pct': None,
-            'materials': ['Rubber (NR, SBR, PBR)', 'Plastic / Textile Cord', 'Steel Cord'],
-            'summary': 'Rubber, carbon black, silica, and cord emission factors are loaded across 4 scenarios, but component mass BOM is unpopulated.',
-            'missing_requirements': [
-                'Verified passenger EV tyre Bill of Materials (kg per tyre)',
-                'Curing / vulcanisation steam & electricity intensity',
-                'Tyre wear / rolling resistance & Indian ELV retreading/pyrolysis data',
-            ],
-        },
+    links=[
+      {"component":"EV Chassis / Backbone","status":"BOM required","materials":[{"name":"Steel","role":"Structural rails and cross-members","data_status":"Material factors available; component BOM missing"}]},
+      {"component":"EV Battery Pack","status":"Partial assessment","materials":[{"name":"Lithium","role":"Cathode precursor","data_status":"Pathway factors available"},{"name":"Graphite","role":"Anode active material","data_status":"Pathway factors available"},{"name":"Copper","role":"Current collectors and busbars","data_status":"Material factors available"},{"name":"Plastic","role":"Separator and housing polymers","data_status":"Material factors available"}]},
+      {"component":"EV Tyres","status":"Partial assessment","materials":[{"name":"Rubber","role":"Elastomers and fillers","data_status":"Material factors available"},{"name":"Plastic","role":"Textile cord and polymers","data_status":"Material factors available"},{"name":"Steel","role":"Steel cord and bead wire","data_status":"Material factors available"}]},
+      {"component":"Aluminium Alloy Wheels","status":"Data available","materials":[{"name":"Aluminium (A356.2)","role":"Four cast alloy rims per reference vehicle","data_status":"Component-specific workbook model"}]},
     ]
-
-    material_component_links = [
-        {'component': 'EV Chassis / Backbone', 'status': 'BOM required', 'materials': [{'name': 'Steel', 'role': 'Primary structural rails, cross-members, AHSS/HSLA', 'data_status': 'Route & grade EFs loaded'}, {'name': 'Aluminium', 'role': 'Lightweighting extrusions/castings (generic BOM pending)', 'data_status': 'Wheel-only LCI loaded'}]},
-        {'component': 'EV Battery Pack', 'status': 'Partial assessment', 'materials': [{'name': 'Lithium', 'role': 'Cathode precursor (Li2CO3 / LiOH)', 'data_status': 'Proxy EFs loaded'}, {'name': 'Graphite', 'role': 'Battery Anode Material (BAM)', 'data_status': 'Proxy EFs loaded'}, {'name': 'Copper', 'role': 'Current collector foil & busbars', 'data_status': 'Global/HCL EFs loaded'}, {'name': 'Plastic', 'role': 'Separator & module housing polymers', 'data_status': 'India/Proxy EFs loaded'}]},
-        {'component': 'EV Tyres', 'status': 'Partial assessment', 'materials': [{'name': 'Rubber', 'role': 'NR, SBR, PBR, Carbon Black, Silica', 'data_status': 'Scenario EFs loaded'}, {'name': 'Plastic', 'role': 'Nylon/PET textile cord & additives', 'data_status': 'India/Proxy EFs loaded'}, {'name': 'Steel', 'role': 'Steel tyre cord & bead wire', 'data_status': 'Route EFs loaded'}]},
-        {'component': 'Aluminium Alloy Wheel', 'status': 'Data available', 'materials': [{'name': 'Aluminium (Wheel)', 'role': '10.5 kg cast A356.2 alloy wheel (11.34 kg ingot w/ 8% loss)', 'data_status': 'Complete component LCA'}]},
-    ]
-
-    return {
-        'material_lifecycle': material_lifecycle,
-        'components': components,
-        'material_component_links': material_component_links,
-        'wheel_lca': wheel_details,
-        'steel_routes': steel_details.get('production_routes', []),
-        'steel_gaps_count': len(steel_details.get('missing_gaps', [])),
-        'total_materials': len(materials),
-    }
+    benchmark_factors=[]
+    for m in materials:
+        for f in m.get("factors",[]):
+            u=str(f.get("unit","")).lower().replace(" ","")
+            if ("/kg" in u or "/t" in u or "/tcs" in u or "/tfs" in u) and ("co2" in u):
+                benchmark_factors.append({"material":m["name"],"label":f["name"],"value":f["value"],
+                    "unit":f["unit"],"geography":f["geography"],"boundary":f["boundary"],
+                    "quality":f["quality_badge"],"gwp_basis":f.get("gwp_basis","As reported")})
+    return {"material_lifecycle":material_lifecycle,"components":components,"material_component_links":links,
+            "benchmark_factors":benchmark_factors,"wheel_lca":wd,"steel_routes":[],
+            "steel_gaps_count":len((dataset.get("steel") or {}).get("data_gaps",[])),
+            "total_materials":len(materials)}

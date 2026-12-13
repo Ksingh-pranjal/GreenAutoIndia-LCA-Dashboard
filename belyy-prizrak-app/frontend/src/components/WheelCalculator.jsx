@@ -2,18 +2,18 @@ import React, { useState } from 'react';
 import { Calculator, RefreshCw, AlertTriangle, Download, CheckCircle2, Clock } from 'lucide-react';
 
 const PRESETS = [
-  { label: 'Baseline', scrap: 0, primary: 20.5, grid: 0.727 },
-  { label: 'Lever 1: Scrap (40%)', scrap: 0.4, primary: 20.5, grid: 0.727 },
-  { label: 'Lever 2: Vedanta EF', scrap: 0, primary: 17.01, grid: 0.727 },
-  { label: 'Lever 3: Green Power', scrap: 0, primary: 20.5, grid: 0.04 },
-  { label: 'Combined Improved', scrap: 0.4, primary: 17.01, grid: 0.04 },
+  { label: 'Baseline', scrap: 0, primary: 17.06, grid: 0.675 },
+  { label: 'Lever 1: Scrap (40%)', scrap: 0.4, primary: 17.06, grid: 0.675 },
+  { label: 'Lever 2: Renewable PPA', scrap: 0, primary: 17.06, grid: 0.04 },
+  { label: 'Lever 3: Combined low-carbon', scrap: 0.4, primary: 17.06, grid: 0.04 },
+  { label: 'Sensitivity: 20% scrap', scrap: 0.2, primary: 17.06, grid: 0.675 },
 ];
 
 export function ComponentCalculator({ apiUrl, components = [] }) {
   const [selectedComp, setSelectedComp] = useState('wheel');
   const [scrap, setScrap] = useState(0);
-  const [primaryEf, setPrimaryEf] = useState(20.5);
-  const [gridEf, setGridEf] = useState(0.727);
+  const [primaryEf, setPrimaryEf] = useState(17.06);
+  const [gridEf, setGridEf] = useState(0.675);
   const [eolMethod, setEolMethod] = useState('cut_off');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -58,7 +58,7 @@ export function ComponentCalculator({ apiUrl, components = [] }) {
 
         <div className="material-tabs" style={{ marginBottom: 16 }}>
           {[
-            { id: 'wheel', label: 'Aluminium Alloy Wheel (10.5 kg)', badge: 'Ready' },
+            { id: 'wheel', label: 'Aluminium Alloy Wheels (4 × 10.5 kg)', badge: 'Ready' },
             { id: 'chassis', label: 'EV Chassis Backbone', badge: 'BOM required' },
             { id: 'battery', label: 'EV Battery Pack', badge: 'Partial' },
             { id: 'tyres', label: 'EV Tyres', badge: 'Partial' },
@@ -98,16 +98,14 @@ export function ComponentCalculator({ apiUrl, components = [] }) {
                 </select>
               </div>
               <div className="field">
-                <label>Primary aluminium ingot EF</label>
+                <label>Primary aluminium ingot EF (workbook base)</label>
                 <select value={primaryEf} onChange={(e) => setPrimaryEf(Number(e.target.value))}>
-                  <option value={20.5}>20.50 kg CO₂e/kg (NITI Aayog India Avg)</option>
-                  <option value={17.01}>17.01 kg CO₂e/kg (Vedanta Low-Carbon)</option>
+                  <option value={17.06}>17.06 kg CO₂e/kg (Hindalco primary; workbook)</option>
                 </select>
               </div>
               <div className="field">
                 <label>Foundry electricity source</label>
                 <select value={gridEf} onChange={(e) => setGridEf(Number(e.target.value))}>
-                  <option value={0.727}>0.727 kg CO₂/kWh (CEA v20 National Grid)</option>
                   <option value={0.675}>0.675 kg CO₂/kWh (CEA v22 FY25-26)</option>
                   <option value={0.04}>0.040 kg CO₂/kWh (Dedicated PPA Renewable)</option>
                 </select>
@@ -124,9 +122,9 @@ export function ComponentCalculator({ apiUrl, components = [] }) {
             <div className="formula-callout">
               <div className="formula-icon"><Calculator size={18} /></div>
               <div>
-                <b>Workbook-verified formula (10.5 kg wheel, 11.34 kg ingot w/ 8% net foundry loss)</b>
+                <b>Workbook-derived formula (4 rims × 10.5 kg; 8% net foundry loss)</b>
                 <span>
-                  Cradle-to-Gate = Ingot × [(1−scrap)×Primary_EF + scrap×0.5] + (42 kWh×Grid_EF + 61.53 MJ×0.0561) + 0.9157 kg CO₂e transport.
+                  A1–A5 is calculated for 42 kg finished rim mass and gross ingot input from the workbook. B1–B7 is reported separately as CO₂-only; Module D is separate.
                 </span>
               </div>
             </div>
@@ -166,23 +164,26 @@ export function ComponentCalculator({ apiUrl, components = [] }) {
           <div>
             <div className="eyebrow">COMPONENT RESULT</div>
             <h2>Wheel LCA output</h2>
-            <p>Functional unit: 1 finished cast aluminium alloy wheel (10.5 kg).</p>
+            <p>Functional unit: 4 finished cast A356.2 alloy rims (10.5 kg each) per reference vehicle.</p>
           </div>
         </div>
 
         {result ? (
           <>
             <div className="result-highlight">
-              <span>HEADLINE CRADLE-TO-GATE (STAGES 1–3)</span>
+              <span>CRADLE-TO-GATE (A1–A5)</span>
               <strong>{result.stages.cradle_to_gate_kgco2e.toFixed(4)}</strong>
-              <small>kg CO₂e / wheel ({result.reduction_vs_baseline_pct >= 0 ? `-${result.reduction_vs_baseline_pct}%` : `+${Math.abs(result.reduction_vs_baseline_pct)}%`} vs 267.37 baseline)</small>
+              <small>kg CO₂e / 4 rims ({result.reduction_vs_baseline_pct >= 0 ? `-${result.reduction_vs_baseline_pct}%` : `+${Math.abs(result.reduction_vs_baseline_pct)}%`} vs workbook base)</small>
             </div>
             <div className="result-breakdown">
-              <div><span>Stage 1 · Raw material (11.34 kg ingot)</span><b>{result.stages.raw_material_kgco2e.toFixed(4)} kg CO₂e</b></div>
-              <div><span>Stage 2 · Manufacturing (42 kWh + 61.53 MJ NG)</span><b>{result.stages.manufacturing_kgco2e.toFixed(4)} kg CO₂e</b></div>
-              <div><span>Stage 3 · Transport (road + rail + OEM)</span><b>{result.stages.transport_kgco2e.toFixed(4)} kg CO₂e</b></div>
-              <div><span>Stage 5 · End-of-Life ({result.inputs.eol_method})</span><b>{result.stages.stage5_eol_kgco2e.toFixed(4)} kg CO₂e</b></div>
-              <div><span>Cradle-to-Grave Total (Stages 1–3 + 5)</span><b>{result.stages.cradle_to_grave_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>A1 · Raw material</span><b>{result.stages.raw_material_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>A2 · Inbound transport</span><b>{result.stages.inbound_transport_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>A3 · Foundry processing</span><b>{result.stages.manufacturing_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>A4 · OEM transport</span><b>{result.stages.oem_transport_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>A5 · Assembly</span><b>{result.stages.assembly_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>B1–B7 · Use phase (CO₂-only)</span><b>{result.stages.use_phase_kgco2.toFixed(4)} kg CO₂</b></div>
+              <div><span>C1–C4 · End-of-life (cut-off)</span><b>{result.stages.end_of_life_kgco2e.toFixed(4)} kg CO₂e</b></div>
+              <div><span>Module D · Separate credit</span><b>{result.stages.module_d_separate_kgco2e===null?'Not requested':`${result.stages.module_d_separate_kgco2e.toFixed(4)} kg CO₂e`}</b></div>
             </div>
             <div className="note-box warning">
               <AlertTriangle size={17} />
