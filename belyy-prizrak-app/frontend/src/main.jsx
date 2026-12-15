@@ -8,7 +8,7 @@ import {ComparatorPage} from './components/ComparatorPage.jsx';
 import {DismissibleModal, ErrorBoundary} from './components/UiHelpers.jsx';
 import './style.css';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API = import.meta.env.VITE_API_URL || '';
 const nav = [
  {id:'overview',label:'Overview',icon:LayoutDashboard},
  {id:'explorer',label:'LCA Explorer',icon:Workflow},
