@@ -433,7 +433,7 @@ def list_reports(user: dict = Depends(get_current_user)):
                 elif not isinstance(meta, dict):
                     meta = {'status': 'PENDING HUMAN REVIEW', 'uploaded_by': 'unknown'}
                 st = meta.get('status', 'PENDING HUMAN REVIEW')
-                if user.get('role') == 'Government' and 'APPROVED' not in st:
+                if user.get('role') != 'Administrator' and 'APPROVED' not in st and meta.get('uploaded_by') != user.get('sub'):
                     continue
                 items.append({
                     'id': p.name,
@@ -481,7 +481,7 @@ def reject_report(report_id: str, req: RejectReportRequest, user: dict = Depends
 @app.post('/api/reports/upload')
 async def upload_report(
     file: UploadFile = File(...),
-    user: dict = Depends(require_roles('Company', 'Academic Researcher', 'Administrator')),
+    user: dict = Depends(get_current_user),
 ):
 
     allowed={'.pdf','.docx','.xlsx','.xls','.csv','.txt','.md'}

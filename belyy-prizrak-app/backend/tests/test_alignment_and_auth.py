@@ -48,13 +48,19 @@ def test_initial_accounts_created_once_and_rbac_enforced(tmp_path, monkeypatch):
     gov_tok = r_gov.json()["access_token"]
     assert r_gov.json()["user"]["must_change_password"] is True
 
-    # Government cannot upload (403)
+    # Government can upload a report to the pending review queue, but cannot approve it
     r_gov_up = client.post(
         "/api/reports/upload",
         headers={"Authorization": f"Bearer {gov_tok}"},
-        files={"file": ("note.txt", b"hello", "text/plain")},
+        files={"file": ("gov_note.txt", b"hello", "text/plain")},
     )
-    assert r_gov_up.status_code == 403
+    assert r_gov_up.status_code == 200
+    assert "PENDING" in r_gov_up.json()["status"]
+    gov_report_id = r_gov_up.json()["id"]
+    assert client.post(f"/api/reports/{gov_report_id}/approve", headers={"Authorization": f"Bearer {gov_tok}"}).status_code == 403
+    gov_qfile = main.DATA / "review_queue" / gov_report_id
+    if gov_qfile.exists():
+        gov_qfile.unlink()
 
     # Login as Company and upload
     r_comp = client.post("/api/auth/login", json={"username": "company_tata_steel", "password": creds["company_tata_steel"]})

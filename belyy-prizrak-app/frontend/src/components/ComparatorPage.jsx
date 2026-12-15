@@ -223,7 +223,7 @@ export function ComparatorPage({ apiUrl }) {
                   <b>Design your own pathway</b>
                   <p>Select materials, sourcing and manufacturing options to calculate your custom LCA scenario.</p>
                   <button className="btn primary full" onClick={() => openModal(key)}>
-                    <Plus size={15} /> Select Path
+                    <Plus size={15} /> Configure Pathway
                   </button>
                 </div>
               ) : (
@@ -452,7 +452,7 @@ export function ComparatorPage({ apiUrl }) {
                         <b>{st.step}. {st.stage} ({st.module})</b>
                         <span className={`comp-badge ${st.status === 'Calculated' || st.status === 'Quantified' ? 'badge-verified' : st.status === 'Informational' ? 'badge-partial' : 'badge-pending'}`}>{st.status}</span>
                       </div>
-                      <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 11, color: '#39445a', lineHeight: 1.55 }}>
+                      <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13, color: '#334155', lineHeight: 1.6 }}>
                         {(st.bullets || []).map((b, bi) => (
                           <li key={bi}><b>{b.label}:</b> {b.value}</li>
                         ))}
@@ -545,7 +545,7 @@ export function ComparatorPage({ apiUrl }) {
                     <b>{st.module} — {st.stage}</b>
                     <span className={`comp-badge ${st.status === 'Calculated' || st.status === 'Quantified' ? 'badge-verified' : st.status === 'Informational' ? 'badge-partial' : 'badge-pending'}`}>{st.status}</span>
                   </div>
-                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: '#39445a', lineHeight: 1.6 }}>
+                  <ul style={{ margin: '8px 0 0', paddingLeft: 18, fontSize: 13.5, color: '#334155', lineHeight: 1.6 }}>
                     {(st.bullets || []).map((b, bi) => (
                       <li key={bi}><b>{b.label}:</b> {b.value}</li>
                     ))}
