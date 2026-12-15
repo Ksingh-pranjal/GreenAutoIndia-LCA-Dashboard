@@ -27,7 +27,7 @@ export function SteelExplorerDetails({ details }) {
         <div className="subpanel">
           <div className="eyebrow">INDIAN STEEL INDUSTRY · FY 2023-24</div>
           <h3>Indian steel supply-chain indicators</h3>
-          <p className="subdesc">Production and capacity records are shown as reported; crude steel (tcs) is not equivalent to finished automotive coil (tfs).</p>
+          <p className="subdesc">Shows Indian steelmaking route shares and capacity indicators as reported (crude steel tcs vs finished coil tfs).</p>
           {crudeRoutes.length ? <div className="donut-split">
             <div className="chart-wrap" style={{ height: 200 }}>
               <ResponsiveContainer width="100%" height="100%">
@@ -74,14 +74,14 @@ export function SteelExplorerDetails({ details }) {
         </div>
       </div>
 
-      <h3 className="subheading">Candidate automotive steel grades for 4W EV chassis</h3>
+      <h3 className="subheading">Candidate automotive steel grades for 4W EV structural backbone</h3>
       <div className="table-scroll">
         <table>
           <thead>
             <tr>
               <th>Grade / Spec</th>
               <th>Standard & Form</th>
-              <th>Candidate EV Chassis Application</th>
+              <th>Candidate EV Structural Backbone Application</th>
               <th>Route & Availability</th>
             </tr>
           </thead>
@@ -115,8 +115,9 @@ export function SteelExplorerDetails({ details }) {
         </div>
 
         <div className="subpanel">
-          <div className="eyebrow">DATA GAPS REGISTER</div>
-          <h3>Missing data blocking chassis component LCA</h3>
+          <div className="eyebrow">COMPONENT RESEARCH AREA · STRUCTURAL BACKBONE</div>
+          <h3>Structural Backbone specific data gaps</h3>
+          <p className="subdesc" style={{ marginBottom: 8 }}>Component-specific BOM, grade, stamping &amp; logistics gaps for the EV Structural Backbone (see the 7-material Research Gaps Register below for full project coverage).</p>
           <div className="mini-list">
             {gaps.map((g) => (
               <div className="mini-row" key={g.Gap_ID || g.Unique_ID || g["Unique ID"] || g.Parameter_Name}>
@@ -186,8 +187,9 @@ export function WheelExplorerDetails({ details }) {
         </div>
 
         <div className="subpanel">
-          <div className="eyebrow">STAGE-WISE CONTRIBUTION</div>
+          <div className="eyebrow">STAGE-WISE CONTRIBUTION · INDICATOR: GWP (kg CO₂e / 4 rims)</div>
           <h3>A1–A5 stage breakdown (base vs improved)</h3>
+          <p className="subdesc">Shows emissions at each cradle-to-gate lifecycle stage for the 4-rim Aluminium Alloy Wheel (Source: aluminum_LCA_master_v2.xlsx).</p>
           <div className="chart-wrap" style={{ height: 220 }}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={stageChart} margin={{ top: 8, right: 8, left: -14, bottom: 0 }}>
@@ -260,6 +262,131 @@ export function WheelExplorerDetails({ details }) {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+export function ResearchGapsRegister({ register, activeMaterial }) {
+  const materials = register?.materials || [];
+  const backbone = register?.structural_backbone;
+  const [filterMode, setFilterMode] = React.useState('all'); // 'all' | 'selected'
+  const canonical = (n) => (n === 'Aluminium (Wheel)' ? 'Aluminium' : n);
+  const shownMaterials = filterMode === 'selected'
+    ? materials.filter((m) => m.material === canonical(activeMaterial))
+    : materials;
+
+  if (!materials.length) {
+    return (
+      <div className="note-box">
+        <span>Research Gaps Register data is currently unavailable.</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+        <div className="material-tabs" style={{ borderBottom: 0, paddingBottom: 0 }}>
+          <button
+            type="button"
+            className={filterMode === 'all' ? 'material-tab selected' : 'material-tab'}
+            onClick={() => setFilterMode('all')}
+          >
+            All 7 Materials ({materials.length})
+          </button>
+          <button
+            type="button"
+            className={filterMode === 'selected' ? 'material-tab selected' : 'material-tab'}
+            onClick={() => setFilterMode('selected')}
+          >
+            Selected Material Only ({canonical(activeMaterial)})
+          </button>
+        </div>
+      </div>
+
+      {shownMaterials.map((mat) => (
+        <div key={mat.material} className="subpanel" style={{ border: '1px solid #d5e0d8', borderRadius: 12, padding: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+            <div>
+              <div className="eyebrow">{mat.source_workbook}</div>
+              <h3 style={{ margin: '2px 0' }}>{mat.material}</h3>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <span className="comp-badge badge-verified">{mat.resolved_count} Resolved / Proxy</span>
+              {mat.partial_count > 0 && <span className="comp-badge badge-partial">{mat.partial_count} Partial</span>}
+              <span className="comp-badge badge-pending">{mat.open_count} Open / Accepted</span>
+            </div>
+          </div>
+          {mat.gaps?.length ? (
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Gap ID &amp; Original Research Gap</th>
+                    <th>Resolution</th>
+                    <th>Current Evidence</th>
+                    <th>Source</th>
+                    <th>Classification</th>
+                    <th>Status</th>
+                    <th>Remaining Limitation</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {mat.gaps.map((g, idx) => (
+                    <tr key={`${mat.material}-${g.gap_id}-${idx}`}>
+                      <td><b>{g.gap_id}</b><small>{g.original_gap}</small></td>
+                      <td>{g.resolution}</td>
+                      <td>{g.current_evidence}</td>
+                      <td><small>{g.source}</small></td>
+                      <td><span className="quality-pill">{g.data_classification}</span></td>
+                      <td>
+                        <span className={`comp-badge ${g.status === 'Resolved' ? 'badge-verified' : g.status.includes('Proxy') || g.status.includes('Partial') ? 'badge-partial' : 'badge-pending'}`}>
+                          {g.status}
+                        </span>
+                      </td>
+                      <td><small>{g.remaining_limitation}</small></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="empty-state">No gap rows recorded in 13_DATA_GAPS for {mat.material}.</div>
+          )}
+        </div>
+      ))}
+
+      {backbone && (
+        <div className="subpanel" style={{ border: '1px solid #d5e0d8', borderRadius: 12, padding: 14, background: '#f8fafc' }}>
+          <div className="eyebrow">COMPONENT-LEVEL RESEARCH AREA · {backbone.source_workbook}</div>
+          <h3 style={{ margin: '2px 0 6px' }}>{backbone.component}</h3>
+          <p className="subdesc" style={{ marginBottom: 10 }}>{backbone.status}</p>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Gap ID</th>
+                  <th>Original Research Gap</th>
+                  <th>Source</th>
+                  <th>Status</th>
+                  <th>Remaining Limitation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(backbone.gaps || []).map((g, idx) => (
+                  <tr key={`sb-${g.gap_id}-${idx}`}>
+                    <td><b>{g.gap_id}</b></td>
+                    <td>{g.original_gap}</td>
+                    <td><small>{g.source}</small></td>
+                    <td><span className="comp-badge badge-pending">{g.status}</span></td>
+                    <td><small>{g.remaining_limitation}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

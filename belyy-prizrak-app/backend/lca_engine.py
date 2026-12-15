@@ -332,6 +332,239 @@ def _unavailable_indicators() -> dict[str, Any]:
     }
 
 
+def _build_pathway_timeline(
+    components, wheel_res, chassis_res, battery_res, tyres_res,
+    w_calc, w_prim, w_scrap, w_grid, w_eol, c_route, c_grid, b_li, b_gp, b_cu, b_grid, t_pw
+) -> list[dict[str, Any]]:
+    """Build a 10-stage chronological lifecycle timeline reflecting actual selected options."""
+    raw_total = round(sum(c["stage_breakdown"]["raw_material_kgco2e"] or 0.0 for c in components), 2)
+    trn_total = round(sum((c["stage_breakdown"]["inbound_transport_kgco2e"] or 0.0) + (c["stage_breakdown"]["oem_transport_kgco2e"] or 0.0) for c in components), 2)
+    mfg_total = round(sum(c["stage_breakdown"]["manufacturing_kgco2e"] or 0.0 for c in components), 2)
+    eol_wheel = wheel_res["stage_breakdown"]["end_of_life_kgco2e"]
+    mod_d = wheel_res.get("module_d_kgco2e")
+    use_co2 = wheel_res.get("use_phase_co2_kg")
+
+    return [
+        {
+            "step": 1,
+            "stage": "Raw Material Extraction",
+            "module": "A1",
+            "status": "Calculated",
+            "selected_process": f"Al: {w_prim['label']} ({float(w_scrap['value'])*100:.0f}% scrap) | Steel: {c_route['label']} | Li: {b_li['label']} | Graphite: {b_gp['label']} | Cu: {b_cu['label']} | Tyres: {t_pw['label']}",
+            "origin": f"Al: {w_prim['origin']} | Steel: {c_route['origin']} | Battery: {b_li['origin']}, {b_gp['origin']}, {b_cu['origin']} | Tyres: {t_pw['origin']}",
+            "facility": "Workbook-referenced primary/secondary producers",
+            "activity_data": "45.65 kg Al ingot; 250 kg crude/coil steel; 20.9 kg Li2CO3 + 45.98 kg graphite + 41 kg Cu; 44 kg tyre compound",
+            "emission_factor": f"Al {w_prim['value']} kg/kg; Steel {c_route.get('ef_per_kg', c_route.get('value'))} {c_route['basis']}",
+            "impact": raw_total,
+            "unit": "kg CO2e (mixed CO2/CO2e where steel is CO2-only)",
+            "source": "All 7 material master workbooks (05_RAW_MATERIAL_LCI, 08_EMISSION_FACTORS)",
+            "assumptions": "Masses follow provisional 4W EV prototype BOMs; missing polymer/electrolyte masses excluded.",
+            "quality": "Mixed (Source verified + Proxy/Scenario)",
+            "bullets": [
+                {"label": "Materials", "value": f"Aluminium (A356.2, {float(w_scrap['value'])*100:.0f}% scrap), Automotive Steel (HRC/CRC/HDG), Li2CO3, Graphite, Copper, Tyre Compound"},
+                {"label": "Selected Origins", "value": f"Al: {w_prim['origin']} | Steel: {c_route['origin']} | Li: {b_li['origin']} | C: {b_gp['origin']} | Cu: {b_cu['origin']} | Tyres: {t_pw['origin']}"},
+                {"label": "Production Routes", "value": f"{w_prim['label']}; {c_route['label']}; {b_li['label']}; {b_gp['label']}"},
+                {"label": "Dataset / Source", "value": "05_RAW_MATERIAL_LCI & 08_EMISSION_FACTORS (7 master workbooks)"},
+                {"label": "Calculated GWP", "value": f"{raw_total} kg CO2e (Steel tcs routes reported on CO2-only basis)"},
+                {"label": "Data Quality", "value": "Mixed (Source verified + International proxy + Scenario BOM)"},
+            ],
+        },
+        {
+            "step": 2,
+            "stage": "Material Processing",
+            "module": "A1/A3",
+            "status": "Informational",
+            "selected_process": "Alumina refining & electrolysis; BF-BOF/EAF steelmaking; Li2CO3/graphite purification; tyre compounding",
+            "origin": f"{w_prim['origin']} / {c_route['origin']} / {t_pw['origin']}",
+            "facility": "Included within A1 cradle-to-gate material factors",
+            "activity_data": "Bundled in A1 raw material LCI records",
+            "emission_factor": "Included in A1 factors above",
+            "impact": None,
+            "unit": "Bundled in Step 1",
+            "source": "05_RAW_MATERIAL_LCI & 06_PROCESSING_LCI",
+            "assumptions": "Not double-counted separately from Step 1.",
+            "quality": "Workbook-derived",
+            "bullets": [
+                {"label": "Processes", "value": "Alumina refining & Hall-Héroult smelting; BF-BOF/DRI-EAF steelmaking; Li2CO3 & graphite purification"},
+                {"label": "Accounting Rule", "value": "Bundled inside Step 1 (A1) cradle-to-gate factors to prevent double counting"},
+                {"label": "Emissions", "value": "— (Included in A1 total above)"},
+            ],
+        },
+        {
+            "step": 3,
+            "stage": "Material Production",
+            "module": "A1/A3",
+            "status": "Informational",
+            "selected_process": "A356.2 alloy ingot, automotive steel coil, battery active materials, compounded rubber",
+            "origin": f"{c_route['origin']} / {b_cu['origin']}",
+            "facility": "Primary & secondary metal/chemical plants",
+            "activity_data": "Included in Step 1 / Step 4 boundaries",
+            "emission_factor": "Included in Step 1 / Step 4",
+            "impact": None,
+            "unit": "Bundled in Step 1 & Step 4",
+            "source": "05_RAW_MATERIAL_LCI & 06_PROCESSING_LCI",
+            "assumptions": "Retained in A1/A3 without double counting.",
+            "quality": "Workbook-derived",
+            "bullets": [
+                {"label": "Semi-finished Products", "value": "A356.2 alloy ingot, HRC/CRC/HDG steel, Cu foil/rod, compounded rubber"},
+                {"label": "Accounting Rule", "value": "Bundled inside Step 1 (A1) / Step 4 (A3) boundaries without double counting"},
+                {"label": "Emissions", "value": "— (Included in A1 / A3 totals)"},
+            ],
+        },
+        {
+            "step": 4,
+            "stage": "Component Manufacturing",
+            "module": "A3",
+            "status": "Calculated",
+            "selected_process": f"Wheel LPDC casting ({w_grid['label']}); Structural Backbone stamping ({c_grid['label']}); Cell assembly ({b_grid['label']}); Tyre curing ({t_pw['label']})",
+            "origin": "India manufacturing facilities (provisional)",
+            "facility": "Foundry, Stamping, Cell Assembly, Tyre Plant (JK Tyre FY25)",
+            "activity_data": "Wheel: 4 kWh/kg + 5.86 MJ/kg gas; Backbone: 1.2 kWh/kg; Battery: 40 kWh/kWh; Tyres: 44 kg",
+            "emission_factor": f"Wheel grid {w_grid['value']} | Backbone grid {c_grid['value']} | Battery grid {b_grid['value']} kg CO2/kWh",
+            "impact": mfg_total,
+            "unit": "kg CO2e",
+            "source": "06_PROCESSING_LCI across Wheel, Steel, Battery & Rubber workbooks",
+            "assumptions": "Battery cell assembly uses 40 kWh/kWh literature proxy; tyre A3 uses JK Tyre FY25 Scope 1+2.",
+            "quality": "Mixed (Verified corporate + Scenario)",
+            "bullets": [
+                {"label": "Alloy Wheel (4 rims)", "value": f"LPDC casting + natural gas (5.86 MJ/kg) + electricity ({w_grid['label']})"},
+                {"label": "Structural Backbone", "value": f"Stamping & welding at 1.2 kWh/kg ({c_grid['label']})"},
+                {"label": "Battery & Tyres", "value": f"38 kWh cell assembly at 40 kWh/kWh ({b_grid['label']}); Tyre curing ({t_pw['label']})"},
+                {"label": "Calculated Impact", "value": f"{mfg_total} kg CO2e"},
+                {"label": "Source", "value": "06_PROCESSING_LCI (Wheel, Steel, Lithium, Rubber workbooks)"},
+            ],
+        },
+        {
+            "step": 5,
+            "stage": "Transportation",
+            "module": "A2 / A4",
+            "status": "Calculated",
+            "selected_process": "Inbound raw-material freight (road/rail) & OEM delivery",
+            "origin": "Domestic & import corridors",
+            "facility": "HDV road & Indian Railways freight",
+            "activity_data": "Wheel A2+A4 (450 km road + 800 km rail + 250 km OEM); Backbone A2 (1500 km rail + 100 km road)",
+            "emission_factor": "Road 0.1068 kg CO2e/t-km; Rail 0.00996 kg CO2e/t-km",
+            "impact": trn_total,
+            "unit": "kg CO2e",
+            "source": "07_TRANSPORT_LCI & 08_EMISSION_FACTORS",
+            "assumptions": "Battery & Tyre transport stages are excluded (not quantified in workbooks).",
+            "quality": "Partial (Wheel & Backbone only)",
+            "bullets": [
+                {"label": "Wheel Corridors (A2 + A4)", "value": "450 km HDV road + 800 km Indian Railways inbound; 250 km HDV road to OEM"},
+                {"label": "Structural Backbone (A2)", "value": "1,500 km rail + 100 km road freight"},
+                {"label": "Battery & Tyres Transport", "value": "Excluded (not quantified in current workbooks)"},
+                {"label": "Emission Factors", "value": "Road HDV 0.1068 kg CO2e/t-km | Rail 0.00996 kg CO2e/t-km"},
+                {"label": "Calculated Emissions", "value": f"{trn_total} kg CO2e (Wheel & Structural Backbone only)"},
+            ],
+        },
+        {
+            "step": 6,
+            "stage": "Vehicle / Component Assembly",
+            "module": "A5",
+            "status": "Excluded",
+            "selected_process": "OEM vehicle integration",
+            "origin": "India OEM assembly",
+            "facility": "Provisional EV OEM plant",
+            "activity_data": "Not quantified separately",
+            "emission_factor": "Unavailable",
+            "impact": None,
+            "unit": "kg CO2e",
+            "source": "01_SCOPE",
+            "assumptions": "OEM assembly energy excluded from prototype boundary.",
+            "quality": "Data unavailable",
+            "bullets": [
+                {"label": "Status", "value": "Excluded / Not quantified separately in current prototype boundary"},
+                {"label": "Impact", "value": "— (Missing data is never shown as zero)"},
+            ],
+        },
+        {
+            "step": 7,
+            "stage": "Use Phase",
+            "module": "B1–B7",
+            "status": "Informational",
+            "selected_process": "Mass-induced EV energy consumption (Aluminium Wheel only)",
+            "origin": "India grid",
+            "facility": "In-service vehicle operation (150,000 km)",
+            "activity_data": f"{w_calc['use_kwh']:.2f} kWh (42 kg rims × 0.45 kWh/100km/100kg × 150,000 km)",
+            "emission_factor": f"{w_grid['value']} kg CO2/kWh",
+            "impact": use_co2,
+            "unit": "kg CO2 (CO2-only; kept separate from CO2e)",
+            "source": "aluminum_LCA_master_v2.xlsx (09_USE_PHASE)",
+            "assumptions": "Reported separately for Wheel only; Structural Backbone, Battery & Tyre use phase unavailable.",
+            "quality": "Scenario (CO2-only)",
+            "bullets": [
+                {"label": "Scope", "value": "Aluminium Alloy Wheel mass-induced energy only (150,000 km service life)"},
+                {"label": "Activity Data", "value": f"{w_calc['use_kwh']:.2f} kWh at {w_grid['value']} kg CO2/kWh"},
+                {"label": "Reported Impact", "value": f"{round(use_co2, 2)} kg CO2 (CO2-only; kept strictly separate from Cradle-to-Gate CO2e)"},
+                {"label": "Other Components", "value": "Structural Backbone, Battery & Tyre use phase unavailable"},
+            ],
+        },
+        {
+            "step": 8,
+            "stage": "Maintenance and Replacement",
+            "module": "B2–B5",
+            "status": "Data unavailable",
+            "selected_process": "Tyre replacement & battery SOH maintenance",
+            "origin": "Not quantified",
+            "facility": "Not quantified",
+            "activity_data": "Unavailable",
+            "emission_factor": "Unavailable",
+            "impact": None,
+            "unit": "kg CO2e",
+            "source": "13_DATA_GAPS",
+            "assumptions": "Not represented as zero.",
+            "quality": "Missing",
+            "bullets": [
+                {"label": "Status", "value": "Data unavailable (Tyre replacement cycles & battery maintenance not quantified)"},
+                {"label": "Impact", "value": "— (Missing data is never represented as zero)"},
+            ],
+        },
+        {
+            "step": 9,
+            "stage": "Recycling",
+            "module": "C3 / Module D",
+            "status": "Calculated" if mod_d is not None else "Informational",
+            "selected_process": f"Wheel EoL allocation: {w_eol['label']}",
+            "origin": "India scrap recovery",
+            "facility": "Secondary aluminium remelting (90% recovery, 92% yield)",
+            "activity_data": "42.0 kg finished Al rims",
+            "emission_factor": f"Avoided primary ({w_prim['value']} - 0.50 kg CO2e/kg)" if mod_d is not None else "Cut-off (0 credit in product boundary)",
+            "impact": mod_d,
+            "unit": "kg CO2e (Module D reported separately)",
+            "source": "aluminum_LCA_master_v2.xlsx (10_RECYCLING_EOL)",
+            "assumptions": "Module D is never subtracted from A1–A5 or C1–C4 totals.",
+            "quality": "Workbook-derived",
+            "bullets": [
+                {"label": "Allocation Method", "value": w_eol["label"]},
+                {"label": "Recovery & Yield", "value": "90% collection/recovery, 92% remelt yield (Aluminium Alloy Wheel)"},
+                {"label": "Module D Benefit", "value": f"{mod_d} kg CO2e (reported separately)" if mod_d is not None else "Not applied under Cut-off allocation"},
+                {"label": "Battery / Steel / Tyre Recycling", "value": "Data unavailable in current prototype scope"},
+            ],
+        },
+        {
+            "step": 10,
+            "stage": "End-of-Life Treatment",
+            "module": "C1–C4",
+            "status": "Calculated",
+            "selected_process": "Wheel transport, shredding/sorting & 10% landfill disposal",
+            "origin": "India EoL treatment",
+            "facility": "Shredding & disposal facility",
+            "activity_data": "42.0 kg Al rims (100 km transport, 0.05 kWh/kg shred)",
+            "emission_factor": "Landfill 0.015 kg CO2e/kg + Grid",
+            "impact": eol_wheel,
+            "unit": "kg CO2e (Wheel only; other 3 components unavailable)",
+            "source": "aluminum_LCA_master_v2.xlsx (10_RECYCLING_EOL)",
+            "assumptions": "Structural Backbone, Battery & Tyre EoL stages are unquantified.",
+            "quality": "Partial (Wheel only)",
+            "bullets": [
+                {"label": "Treatment Scope", "value": "Wheel EoL transport (100 km), shredding (0.05 kWh/kg), 10% landfill"},
+                {"label": "Calculated Impact", "value": f"{round(eol_wheel, 2)} kg CO2e (Wheel only)"},
+                {"label": "Other Components", "value": "Structural Backbone, Battery & Tyre C1–C4 stages are unquantified"},
+            ],
+        },
+    ]
+
+
 def calculate_pathway(
     repository: Any,
     config: dict[str, Any],
@@ -414,10 +647,10 @@ def calculate_pathway(
 
     chassis_res = {
         "component_id": "chassis",
-        "name": "EV Chassis / Structural Backbone",
+        "name": "EV Structural Backbone",
         "status": "partial",
         "status_label": "Partial",
-        "functional_unit": "1 passenger 4W EV chassis backbone (220 kg finished; 250 kg gross steel)",
+        "functional_unit": "1 passenger 4W EV structural backbone (220 kg finished; 250 kg gross steel)",
         "boundary": "A1-A5 Partial Cradle-to-Gate (Scenario BOM; B1-B7 & C1-C4 unquantified)",
         "gwp_kgco2e": c_total,
         "cradle_to_gate_kgco2e": c_total,
@@ -447,7 +680,7 @@ def calculate_pathway(
         },
         "assumptions": ["220 kg finished mass & 12% stamping loss are scenario assumptions (BOM-STL-001, PRC-STL-004).", "Domestic routes use crude steel (tcs) CO2-only factors; rolling energy is not included in tcs factors."],
         "exclusions": ["B1-B7 Use phase and C1-C4 End-of-Life not quantified in steel workbook."],
-        "missing_data": ["Verified OEM chassis BOM", "Indian finished-coil (tfs) cradle-to-gate LCI", "Water consumption"],
+        "missing_data": ["Verified OEM structural backbone BOM", "Indian finished-coil (tfs) cradle-to-gate LCI", "Water consumption"],
     }
 
     # 3. EV Battery Pack (38 kWh LFP)
@@ -577,6 +810,8 @@ def calculate_pathway(
         "end_of_life_kgco2e": round(sum(c["stage_breakdown"]["end_of_life_kgco2e"] or 0.0 for c in components), 2),
     }
 
+    timeline = _build_pathway_timeline(components, wheel_res, chassis_res, battery_res, tyres_res, w_calc, w_prim, w_scrap, w_grid, w_eol, c_route, c_grid, b_li, b_gp, b_cu, b_grid, t_pw)
+
     return {
         "pathway_id": pathway_id,
         "label": label,
@@ -586,6 +821,7 @@ def calculate_pathway(
         "selection_rationale": selection_rationale,
         "economic_rationale": economic_rationale,
         "components": components,
+        "lifecycle_timeline": timeline,
         "combined": {
             "label": "Combined Prototype-System Result (4 Component Models)",
             "total_cradle_to_gate_kgco2e": combined_gwp,
@@ -666,6 +902,23 @@ def build_auto_pathways(repository: Any) -> dict[str, Any]:
         "config": None,
         "components": [],
         "combined": None,
+    }
+
+    lowest_gwp = path1["combined"]["total_cradle_to_gate_kgco2e"]
+    india_gwp = path2["combined"]["total_cradle_to_gate_kgco2e"]
+    diff_kg = round(india_gwp - lowest_gwp, 2)
+    diff_pct = round((diff_kg / lowest_gwp) * 100.0, 2) if lowest_gwp else None
+    path2["label"] = "Best-supported India-oriented pathway"
+    path2["india_comparison"] = {
+        "co2e_diff_vs_lowest_kg": diff_kg,
+        "pct_diff_vs_lowest": diff_pct,
+        "domestic_sourcing_share_note": "3 of 4 component groups use Indian primary/manufacturing routes (Wheels, Structural Backbone, Tyres); Battery Li2CO3 and graphite remain import-dependent.",
+        "import_dependency": "High for Lithium (Chile/Australia) & Battery Graphite; Low for Steel, Aluminium, and Tyres.",
+        "economic_indicators": {
+            "domestic_availability": "Strong for Steel (JSW/SAIL), Aluminium (Vedanta/Hindalco), and Tyres (JK Tyre/PCBL/NOCIL).",
+            "local_processing": "Available for Al casting, steel stamping, copper rod, and EV cell assembly.",
+            "import_expenditure_and_cost": "Quantitative INR cost/capex data unavailable in current workbooks (limitation disclosed).",
+        },
     }
 
     # Strip raw_sheets from catalog before sending to frontend

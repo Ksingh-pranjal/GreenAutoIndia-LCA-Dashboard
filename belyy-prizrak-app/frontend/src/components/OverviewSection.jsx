@@ -1,9 +1,9 @@
 import React from 'react';
 import {
   ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid,
-  Legend, Treemap, Cell, PieChart, Pie, ComposedChart, Line, RadialBarChart, RadialBar
+  Legend, Cell, PieChart, Pie, ComposedChart,
 } from 'recharts';
-import { CheckCircle2, AlertTriangle, Clock, ArrowRight } from 'lucide-react';
+import { ArrowRight, Info, AlertTriangle } from 'lucide-react';
 
 const PALETTE = {
   orange: '#F29F67',
@@ -14,97 +14,56 @@ const PALETTE = {
 };
 
 const SERIES_COLORS = [PALETTE.blue, PALETTE.teal, PALETTE.orange, PALETTE.yellow, PALETTE.navy];
+const ELEMENT_COLORS = ['#1E1E2C', '#3B8FF3', '#34B1AA', '#F29F67', '#E0B50F', '#8AB8F4', '#F2C4A7'];
 
-const STATUS_BADGE = {
-  'Data available': { cls: 'badge-verified', icon: CheckCircle2 },
-  'Partial assessment': { cls: 'badge-partial', icon: AlertTriangle },
-  'BOM required': { cls: 'badge-pending', icon: Clock },
-};
-
-function MaterialTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  const row = payload[0]?.payload;
-  return (
-    <div className="custom-tooltip">
-      <b>{label}</b>
-      <div className="tt-meta">{row?.boundary}</div>
-      {payload.map((p) => (
-        <div key={p.dataKey} className="tt-row">
-          <span style={{ color: p.color }}>{p.name}:</span>
-          <strong>{Number(p.value).toLocaleString('en-IN', { maximumFractionDigits: 3 })} {row?.unit || 'reported unit'}</strong>
-        </div>
-      ))}
-    </div>
-  );
+function safeNum(v, digits = 2) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n.toFixed(digits) : '—';
 }
 
 function WheelTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null;
-  const row = payload[0]?.payload;
+  const row = payload[0]?.payload || {};
   return (
     <div className="custom-tooltip">
-      <b>{row?.scenario || label}</b>
+      <b>{row.scenario || label}</b>
       <div className="tt-row">
         <span>Cradle-to-Gate GHG:</span>
-        <strong>{Number(row?.cradle_to_gate_ghg_kgco2e).toFixed(2)} kg CO₂e / 4 rims</strong>
+        <strong>{safeNum(row.cradle_to_gate_ghg_kgco2e)} kg CO₂e / 4 rims</strong>
       </div>
       <div className="tt-row">
         <span>Embodied Energy:</span>
-        <strong>{row?.cradle_to_gate_energy_mj == null ? 'Not reported' : `${Number(row.cradle_to_gate_energy_mj).toFixed(1)} MJ`}</strong>
+        <strong>{row.cradle_to_gate_energy_mj == null ? 'Not reported' : `${safeNum(row.cradle_to_gate_energy_mj, 1)} MJ`}</strong>
       </div>
       <div className="tt-row">
         <span>Reduction vs Baseline:</span>
-        <strong>{row?.reduction_pct?.toFixed(2)}%</strong>
+        <strong>{row.reduction_pct == null ? '—' : `${safeNum(row.reduction_pct)}%`}</strong>
       </div>
     </div>
   );
 }
 
-function TreemapCell(props) {
-  const { x, y, width, height, name, depth, color } = props;
-  if (width < 42 || height < 24) return null;
-  return (
-    <g>
-      <rect
-        x={x}
-        y={y}
-        width={width}
-        height={height}
-        rx={5}
-        fill={depth === 1 ? '#F4F6FA' : (color || PALETTE.blue)}
-        stroke="#ffffff"
-        strokeWidth={2}
-      />
-      {width > 54 && height > 28 && (
-        <text
-          x={x + 8}
-          y={y + 17}
-          fill={depth === 1 ? '#1E1E2C' : '#ffffff'}
-          fontSize={depth === 1 ? 10 : 10}
-          fontWeight={700}
-        >
-          {name}
-        </text>
-      )}
-    </g>
-  );
-}
+export function OverviewVisualizations({ overview, materials = [], onNavigate, onSelectMaterial }) {
+  if (!overview) {
+    return (
+      <div className="panel">
+        <div className="empty-state">Overview analytics are unavailable. Check backend connectivity or reload.</div>
+      </div>
+    );
+  }
 
-export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial }) {
-  if (!overview) return null;
   const {
-    material_lifecycle = [],
-    components = [],
-    material_component_links = [],
     wheel_lca = {},
     benchmark_factors = [],
+    material_composition = null,
   } = overview;
 
-  const benchmarkGroups = Object.values(benchmark_factors.reduce((acc, row) => {
+  const benchmarkGroups = Object.values((benchmark_factors || []).reduce((acc, row) => {
     const key = `${row.unit}||${row.gwp_basis}`;
     (acc[key] ??= { unit: row.unit, basis: row.gwp_basis, rows: [] }).rows.push(row);
     return acc;
   }, {})).sort((a, b) => b.rows.length - a.rows.length);
+
   const benchmarkGroup = benchmarkGroups[0];
   const benchmarkRows = benchmarkGroup
     ? Object.values(benchmarkGroup.rows.reduce((acc, row) => {
@@ -116,7 +75,7 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
 
   const wheelScenarios = (wheel_lca?.scenarios || []).map((s) => ({
     ...s,
-    shortName: s.scenario
+    shortName: String(s.scenario || '')
       .replace('Baseline Scenario', 'Baseline')
       .replace('Lever 1: Scrap Blend Alone', 'Scrap')
       .replace('Lever 2: Producer Factor Alone', 'Producer')
@@ -131,27 +90,22 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
       value: Number(s.base_cutoff || 0),
       color: SERIES_COLORS[idx % SERIES_COLORS.length],
     }))
-    .filter((s) => s.value > 0);
+    .filter((s) => Number.isFinite(s.value) && s.value > 0);
 
-  const componentReadinessRadial = [
-    { name: 'Wheel', score: 100, fill: PALETTE.teal, status: 'Complete' },
-    { name: 'Chassis', score: 45, fill: PALETTE.blue, status: 'BOM req.' },
-    { name: 'Battery', score: 35, fill: PALETTE.orange, status: 'Partial' },
-    { name: 'Tyres', score: 30, fill: PALETTE.yellow, status: 'Partial' },
-  ];
+  const elementWheelData = (materials || []).map((m, idx) => ({
+    name: m.name === 'Aluminium (Wheel)' ? 'Aluminium' : m.name,
+    value: Number(m.record_count || 0),
+    factors: m.factors?.length || 0,
+    color: ELEMENT_COLORS[idx % ELEMENT_COLORS.length],
+  })).filter((e) => e.value > 0);
+  const totalElementRecords = elementWheelData.reduce((sum, e) => sum + e.value, 0);
 
-  const treemapData = material_component_links.map((comp, idx) => ({
-    name: comp.component,
-    children: comp.materials.map((mat, mIdx) => ({
-      name: mat.name,
-      size: 100 / comp.materials.length,
-      color: SERIES_COLORS[(idx + mIdx) % SERIES_COLORS.length],
-    })),
-  }));
+  const compMaterials = material_composition?.materials || [];
+  const totalAccountedMass = Number(material_composition?.total_accounted_mass_kg || 0);
 
   return (
     <div className="viz-stack">
-      {/* ROW 1: VIZ 1 (HORIZONTAL BAR) + WHEEL STAGE DONUT */}
+      {/* ROW 1: MATERIAL EMISSION-FACTOR BENCHMARKS + WHEEL STAGE DONUT */}
       <div className="viz-split-even">
         <section className="panel">
           <div className="section-title">
@@ -162,22 +116,29 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
             </div>
             <span className="tag">{benchmarkGroup ? `${benchmarkGroup.rows.length} source records` : 'No comparable factors'}</span>
           </div>
-          {benchmarkGroup ? <>
-            <div className="impact-chart-heading"><h3>{benchmarkGroup.unit}</h3><span>{benchmarkGroup.basis} · {benchmarkRows.length} material pathways</span></div>
-            <div className="chart-wrap" style={{ height: 300 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={benchmarkRows} layout="vertical" margin={{ top: 4, right: 24, left: 10, bottom: 4 }}>
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edf0f5" />
-                  <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} />
-                  <YAxis type="category" dataKey="material" width={100} tick={{ fontSize: 11, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} />
-                  <Tooltip formatter={(v) => [`${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 4 })} ${benchmarkGroup.unit}`, 'Reported factor']} />
-                  <Bar dataKey="value" name="Reported factor" radius={[0, 4, 4, 0]} barSize={16}>
-                    {benchmarkRows.map((entry, idx) => <Cell key={`${entry.material}-${idx}`} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </> : <div className="empty-state">No mass-normalised GHG factors were found in the loaded workbooks.</div>}
+          {benchmarkGroup && benchmarkRows.length > 0 ? (
+            <>
+              <div className="impact-chart-heading">
+                <h3>{benchmarkGroup.unit}</h3>
+                <span>{benchmarkGroup.basis} · {benchmarkRows.length} material pathways</span>
+              </div>
+              <div className="chart-wrap" style={{ height: 300 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={benchmarkRows} layout="vertical" margin={{ top: 4, right: 24, left: 10, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#edf0f5" />
+                    <XAxis type="number" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} />
+                    <YAxis type="category" dataKey="material" width={100} tick={{ fontSize: 11, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} />
+                    <Tooltip formatter={(v) => [`${Number(v).toLocaleString('en-IN', { maximumFractionDigits: 4 })} ${benchmarkGroup.unit}`, 'Reported factor']} />
+                    <Bar dataKey="value" name="Reported factor" radius={[0, 4, 4, 0]} barSize={16}>
+                      {benchmarkRows.map((entry, idx) => <Cell key={`${entry.material}-${idx}`} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </>
+          ) : (
+            <div className="empty-state">No mass-normalised GHG factors were found in the loaded workbooks.</div>
+          )}
         </section>
 
         <section className="panel">
@@ -187,189 +148,210 @@ export function OverviewVisualizations({ overview, onNavigate, onSelectMaterial 
               <h2>Wheel Stage Breakdown</h2>
               <p>A1–A5 cradle-to-gate stages only; B1–B7 CO₂-only is separate</p>
             </div>
-            <button className="text-action" style={{ padding: 0 }} onClick={() => { onSelectMaterial?.('Aluminium (Wheel)'); onNavigate('explorer'); }}>
+            <button className="text-action" style={{ padding: 0 }} onClick={() => { onSelectMaterial?.('Aluminium'); onNavigate('explorer'); }}>
               Details <ArrowRight size={14} />
             </button>
           </div>
-          <div className="donut-split">
-            <div className="chart-wrap" style={{ height: 225 }}>
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={wheelStagePie}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={52}
-                    outerRadius={82}
-                    paddingAngle={3}
-                  >
-                    {wheelStagePie.map((entry) => (
-                      <Cell key={entry.name} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(v) => `${Number(v).toFixed(2)} kg CO₂e`} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="donut-legend">
-              {wheelStagePie.map((s) => (
-                <div className="donut-legend-row" key={s.name}>
-                  <span className="dl-label"><i style={{ background: s.color }}></i>{s.name}</span>
-                  <b>{s.value.toFixed(2)} kg</b>
+          {wheelStagePie.length > 0 ? (
+            <div className="donut-split">
+              <div className="chart-wrap" style={{ height: 225 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={wheelStagePie}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={52}
+                      outerRadius={82}
+                      paddingAngle={3}
+                    >
+                      {wheelStagePie.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v) => `${safeNum(v)} kg CO₂e`} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <div className="donut-legend">
+                {wheelStagePie.map((s) => (
+                  <div className="donut-legend-row" key={s.name}>
+                    <span className="dl-label"><i style={{ background: s.color }}></i>{s.name}</span>
+                    <b>{safeNum(s.value)} kg</b>
+                  </div>
+                ))}
+                <div className="donut-total">
+                  <span>Base A1–A5 total</span>
+                  <strong>{wheelScenarios[0]?.cradle_to_gate_ghg_kgco2e != null ? `${safeNum(wheelScenarios[0].cradle_to_gate_ghg_kgco2e)} kg` : 'Not available'}</strong>
                 </div>
-              ))}
-              <div className="donut-total">
-                <span>Base A1–A5 total</span>
-                <strong>{wheelScenarios[0]?.cradle_to_gate_ghg_kgco2e?.toFixed(2) ?? 'Not available'} kg</strong>
               </div>
             </div>
-          </div>
+          ) : (
+            <div className="empty-state">Wheel stage breakdown is unavailable.</div>
+          )}
         </section>
       </div>
 
-      {/* ROW 2: WHEEL 5-SCENARIO COMPOSED CHART + COMPONENT READINESS RADIAL GAUGE */}
+      {/* ROW 2: ALUMINIUM RIM SCENARIOS + 7-MATERIAL ELEMENT WHEEL */}
       <div className="viz-split-even">
         <section className="panel">
           <div className="section-title">
             <div>
               <div className="eyebrow">VISUALIZATION 02 · SCENARIO COMPARISON</div>
               <h2>Aluminium Rim A1–A5 Scenarios</h2>
-              <p>Workbook-derived cradle-to-gate impact for four rims per reference vehicle; use phase is not combined here.</p>
+              <p>Workbook-derived cradle-to-gate impact for four rims per provisional reference vehicle; use phase is separate.</p>
             </div>
           </div>
-          <div className="chart-wrap" style={{ height: 245 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <ComposedChart data={wheelScenarios} margin={{ top: 10, right: 10, left: -12, bottom: 8 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f5" />
-                <XAxis dataKey="shortName" interval={0} tick={{ fontSize: 10, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} tickLine={false} />
-                <YAxis yAxisId="left" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
-                <Tooltip content={<WheelTooltip />} cursor={{ fill: '#f8fafc' }} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-                <Bar yAxisId="left" dataKey="cradle_to_gate_ghg_kgco2e" name="GHG (kg CO₂e)" radius={[5, 5, 0, 0]} barSize={30}>
-                  {wheelScenarios.map((entry, idx) => (
-                    <Cell key={entry.scenario} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />
-                  ))}
-                </Bar>
-              </ComposedChart>
-            </ResponsiveContainer>
-          </div>
-        </section>
-
-        <section className="panel">
-          <div className="section-title">
-            <div>
-              <div className="eyebrow">EV COMPONENT READINESS</div>
-              <h2>Component Data Completeness</h2>
-              <p>Inventory readiness (%) · Unpopulated BOMs remain blocked</p>
-            </div>
-          </div>
-          <div className="donut-split">
-            <div className="chart-wrap" style={{ height: 225 }}>
+          {wheelScenarios.length > 0 ? (
+            <div className="chart-wrap" style={{ height: 245 }}>
               <ResponsiveContainer width="100%" height="100%">
-                <RadialBarChart
-                  cx="50%"
-                  cy="52%"
-                  innerRadius="28%"
-                  outerRadius="92%"
-                  barSize={14}
-                  data={componentReadinessRadial}
-                  startAngle={180}
-                  endAngle={0}
-                >
-                  <RadialBar background={{ fill: '#f1f5f9' }} dataKey="score" cornerRadius={6} />
-                  <Tooltip formatter={(v) => `${v}% readiness`} />
-                </RadialBarChart>
+                <ComposedChart data={wheelScenarios} margin={{ top: 10, right: 10, left: -12, bottom: 8 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#edf0f5" />
+                  <XAxis dataKey="shortName" interval={0} tick={{ fontSize: 10, fill: '#1E1E2C', fontWeight: 600 }} axisLine={false} tickLine={false} />
+                  <YAxis yAxisId="left" tick={{ fontSize: 10, fill: '#64748b' }} axisLine={false} tickLine={false} />
+                  <Tooltip content={<WheelTooltip />} cursor={{ fill: '#f8fafc' }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Bar yAxisId="left" dataKey="cradle_to_gate_ghg_kgco2e" name="GHG (kg CO₂e)" radius={[5, 5, 0, 0]} barSize={30}>
+                    {wheelScenarios.map((entry, idx) => (
+                      <Cell key={entry.scenario} fill={SERIES_COLORS[idx % SERIES_COLORS.length]} />
+                    ))}
+                  </Bar>
+                </ComposedChart>
               </ResponsiveContainer>
             </div>
-            <div className="component-pills-col">
-              {components.map((c, idx) => {
-                const cfg = STATUS_BADGE[c.status] || STATUS_BADGE['BOM required'];
-                const Icon = cfg.icon;
-                return (
-                  <div className="comp-pill-row" key={c.id}>
-                    <div>
-                      <span className="comp-dot" style={{ background: SERIES_COLORS[idx % SERIES_COLORS.length] }}></span>
-                      <b>{c.name}</b>
-                    </div>
-                    <span className={`comp-badge ${cfg.cls}`}><Icon size={11} /> {c.status}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </section>
-      </div>
-
-      {/* ROW 3: MATERIAL-COMPONENT TREEMAP + STAGE COVERAGE HEATMAP */}
-      <div className="viz-split-even">
-        <section className="panel">
-          <div className="section-title">
-            <div>
-              <div className="eyebrow">VISUALIZATION 03 · MATERIAL–COMPONENT MAP</div>
-              <h2>Material Contribution by Component</h2>
-              <p>Inventory-linked associations (equal-area map; no invented mass %)</p>
-            </div>
-          </div>
-          <div className="chart-wrap" style={{ height: 235 }}>
-            <ResponsiveContainer width="100%" height="100%">
-              <Treemap
-                data={treemapData}
-                dataKey="size"
-                aspectRatio={4 / 3}
-                stroke="#fff"
-                content={<TreemapCell />}
-              />
-            </ResponsiveContainer>
-          </div>
+          ) : (
+            <div className="empty-state">Wheel scenario data is unavailable.</div>
+          )}
         </section>
 
         <section className="panel">
           <div className="section-title">
             <div>
-              <div className="eyebrow">DATA COVERAGE MATRIX</div>
-              <h2>Lifecycle Stage Availability</h2>
-              <p>Visual status across all 7 datasets (missing stages never fabricated)</p>
+              <div className="eyebrow">VISUALIZATION 03 · 7-MATERIAL ELEMENT WHEEL</div>
+              <h2>Material Research Coverage</h2>
+              <p>Database record distribution across the 7 researched material categories (record counts, not vehicle mass or emissions).</p>
             </div>
+            <span className="tag">{elementWheelData.length} / 7 materials</span>
           </div>
-          <div className="heatmap-grid">
-            <div className="hm-header">
-              <span>Material</span>
-              <span>Raw</span>
-              <span>Proc</span>
-              <span>Mfg</span>
-              <span>Trans</span>
-              <span>Use</span>
-              <span>EoL</span>
-            </div>
-            {material_lifecycle.map((m) => (
-              <div className="hm-row" key={m.material}>
-                <b>{m.material}</b>
-                <HeatDot val={m.raw_material} />
-                <HeatDot val={m.processing} />
-                <HeatDot val={m.manufacturing} />
-                <HeatDot val={m.transportation} />
-                <HeatDot val={m.use_phase} illustrative={m.material.includes('Wheel')} />
-                <HeatDot val={m.end_of_life} />
+          {elementWheelData.length > 0 ? (
+            <div className="donut-split">
+              <div className="chart-wrap" style={{ height: 225 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={elementWheelData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={48}
+                      outerRadius={80}
+                      paddingAngle={2}
+                    >
+                      {elementWheelData.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip formatter={(v, name, p) => [`${v} records (${p?.payload?.factors ?? 0} factors)`, name]} />
+                  </PieChart>
+                </ResponsiveContainer>
               </div>
-            ))}
-          </div>
-          <div className="hm-legend">
-            <span><i style={{ background: PALETTE.teal }}></i> Available</span>
-            <span><i style={{ background: PALETTE.yellow }}></i> Illustrative only</span>
-            <span><i style={{ background: '#e2e8f0' }}></i> Missing</span>
-          </div>
+              <div className="donut-legend">
+                {elementWheelData.map((e) => (
+                  <div className="donut-legend-row" key={e.name}>
+                    <span className="dl-label"><i style={{ background: e.color }}></i>{e.name}</span>
+                    <b>{e.value} ({totalElementRecords > 0 ? ((e.value / totalElementRecords) * 100).toFixed(1) : '0.0'}%)</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div className="empty-state">No material records loaded.</div>
+          )}
         </section>
       </div>
+
+      {/* ROW 3: EV MATERIAL COMPOSITION & UTILIZATION (REPLACES WHEEL STAGE CONTRIBUTION) */}
+      <section className="panel">
+        <div className="section-title">
+          <div>
+            <div className="eyebrow">VISUALIZATION 04 · PARTIAL PROTOTYPE MATERIAL COMPOSITION</div>
+            <h2>EV Material Composition &amp; Utilization</h2>
+            <p>
+              Provisional 4-wheel EV material mass distribution across the 7 researched categories based on current prototype component BOMs (not lifecycle emissions).
+            </p>
+          </div>
+          <span className="tag">{totalAccountedMass > 0 ? `${totalAccountedMass.toFixed(2)} kg accounted` : 'BOM Unavailable'}</span>
+        </div>
+
+        {compMaterials.length > 0 && totalAccountedMass > 0 ? (
+          <>
+            <div style={{ display: 'flex', height: 36, borderRadius: 8, overflow: 'hidden', border: '1px solid #e2e8f0', marginBottom: 14 }}>
+              {compMaterials.map((m) => (
+                <div
+                  key={m.material}
+                  title={`${m.material}: ${m.quantity_kg.toFixed(2)} kg (${m.share_pct.toFixed(1)}%) — ${m.classification}`}
+                  style={{
+                    width: `${m.share_pct}%`,
+                    background: m.color,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    color: '#fff',
+                    fontSize: 11,
+                    fontWeight: 700,
+                    minWidth: m.share_pct > 5 ? 30 : 4,
+                  }}
+                >
+                  {m.share_pct >= 8 ? `${m.share_pct.toFixed(1)}%` : ''}
+                </div>
+              ))}
+            </div>
+
+            <div className="table-scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Colour</th>
+                    <th>Material</th>
+                    <th style={{ textAlign: 'right' }}>Quantity (kg)</th>
+                    <th style={{ textAlign: 'right' }}>Share (%)</th>
+                    <th>Component Usage &amp; Basis</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compMaterials.map((m) => (
+                    <tr key={m.material}>
+                      <td><span style={{ display: 'inline-block', width: 14, height: 14, borderRadius: 4, background: m.color }}></span></td>
+                      <td><b>{m.material}</b></td>
+                      <td style={{ textAlign: 'right' }}><b>{m.quantity_kg.toFixed(2)}</b></td>
+                      <td style={{ textAlign: 'right' }}><b>{m.share_pct.toFixed(2)}%</b></td>
+                      <td>
+                        <div>{m.component_link}</div>
+                        <small style={{ color: '#56645b' }}>{m.classification} · {m.source}</small>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="note-box warning" style={{ marginTop: 12 }}>
+              <AlertTriangle size={17} />
+              <span>
+                <b>Partial Prototype Material Composition:</b> {material_composition.coverage_note}
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="note-box">
+            <Info size={17} />
+            <span>Sufficient verified BOM mass data is currently unavailable to compute vehicle material composition.</span>
+          </div>
+        )}
+      </section>
     </div>
   );
-}
-
-function HeatDot({ val, illustrative }) {
-  if (illustrative) return <span className="hm-dot illustrative" title="Illustrative only (excluded)"></span>;
-  if (val !== null && val !== undefined) {
-    return <span className="hm-dot available" title={String(val)}></span>;
-  }
-  return <span className="hm-dot missing" title="Missing"></span>;
 }

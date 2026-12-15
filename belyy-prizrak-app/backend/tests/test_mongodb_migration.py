@@ -181,7 +181,7 @@ def test_load_all_data_from_repository():
     repo = LcaRepository(FakeCollection(_sample_docs()))
     dataset = load_all_data(repo)
     names = [m["name"] for m in dataset["materials"]]
-    assert "Aluminium (Wheel)" in names
+    assert "Aluminium" in names
     assert "Rubber" in names
     assert dataset["wheel"] is not None
 

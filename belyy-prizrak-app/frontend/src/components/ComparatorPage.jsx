@@ -5,6 +5,7 @@ import {
 import {
   Plus, Edit3, Trash2, CheckCircle2, AlertTriangle, Clock, Info, RefreshCw, X, ArrowRight, Eye,
 } from 'lucide-react';
+import { DismissibleModal } from './UiHelpers.jsx';
 
 const PATH_KEYS = ['lowest_impact', 'india_economy', 'custom_a', 'custom_b'];
 const PATH_COLORS = {
@@ -60,8 +61,10 @@ export function ComparatorPage({ apiUrl }) {
   const [customB, setCustomB] = useState(null);
   const [editingKey, setEditingKey] = useState(null); // 'custom_a' | 'custom_b' | null
   const [draftConfig, setDraftConfig] = useState(null);
+  const [draftDirty, setDraftDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [inspectKey, setInspectKey] = useState('lowest_impact');
+  const [detailModalKey, setDetailModalKey] = useState(null);
   const [reloading, setReloading] = useState(false);
 
   const loadComparator = async () => {
@@ -123,6 +126,7 @@ export function ComparatorPage({ apiUrl }) {
   const openModal = (key) => {
     const existing = pathways[key]?.config;
     setDraftConfig(existing ? JSON.parse(JSON.stringify(existing)) : defaultConfigFromCatalog(catalog));
+    setDraftDirty(false);
     setEditingKey(key);
   };
 
@@ -167,8 +171,8 @@ export function ComparatorPage({ apiUrl }) {
   }));
 
   const componentNames = [
-    { id: 'wheel', label: 'Aluminium Alloy Wheels (4 rims)' },
-    { id: 'chassis', label: 'EV Chassis / Structural Backbone' },
+    { id: 'wheel', label: 'Aluminium Alloy Wheel (4 rims)' },
+    { id: 'chassis', label: 'EV Structural Backbone' },
     { id: 'battery', label: 'EV Battery Pack (38 kWh LFP)' },
     { id: 'tyres', label: 'EV Tyres (4 × 215/55 R18)' },
   ];
@@ -183,7 +187,7 @@ export function ComparatorPage({ apiUrl }) {
         <div className="note-box" style={{ margin: 0, flex: 1 }}>
           <Info size={16} />
           <span>
-            Prototype-system comparison across 4 EV component models (Wheels, Chassis, 38 kWh LFP Battery, Tyres).
+            Prototype-system comparison across 4 EV component models (Wheels, Structural Backbone, 38 kWh LFP Battery, Tyres).
             Missing data is never treated as zero; incompatible boundaries (e.g. wheel use-phase CO₂-only and Module D) are shown separately.
           </span>
         </div>
@@ -234,8 +238,8 @@ export function ComparatorPage({ apiUrl }) {
                     <div><span>Freshwater (partial)</span><b>{fmtNum(p.combined.total_water_m3_partial, 3)} m³</b></div>
                   </div>
                   <div className="pathway-card-actions">
-                    <button className="btn secondary" style={{ flex: 1 }} onClick={() => setInspectKey(key)}>
-                      <Eye size={13} /> View details
+                    <button className="btn secondary" style={{ flex: 1 }} onClick={() => { setInspectKey(key); setDetailModalKey(key); }}>
+                      <Eye size={13} /> Preview Pathway
                     </button>
                     {isCustom && (
                       <>
@@ -422,8 +426,8 @@ export function ComparatorPage({ apiUrl }) {
                     <b>{c.name}</b>
                     <StatusBadge status={c.status} label={c.status_label} />
                   </div>
-                  <div className="comp-metric"><b>{fmtNum(c.cradle_to_gate_kgco2e)} kg CO₂e</b> · Energy: {fmtNum(c.indicators.energy_mj.value, 0)} MJ</div>
-                  {Object.entries(c.selections).map(([sk, sv]) => (
+                  <div className="comp-metric"><b>{fmtNum(c.cradle_to_gate_kgco2e)} kg CO₂e</b> · Energy: {fmtNum(c.indicators?.energy_mj?.value, 0)} MJ</div>
+                  {Object.entries(c.selections || {}).map(([sk, sv]) => (
                     <small key={sk}><b>{sk.replace(/_/g, ' ')}:</b> {sv}</small>
                   ))}
                   {c.exclusions?.length > 0 && (
@@ -433,11 +437,37 @@ export function ComparatorPage({ apiUrl }) {
               ))}
             </div>
             <div className="meta-strip" style={{ marginTop: 14, marginBottom: 0 }}>
-              <div><span>CALCULATION ID</span><b>{inspected.traceability.calculation_id}</b></div>
-              <div><span>SCENARIO ID</span><b>{inspected.traceability.scenario_id}</b></div>
-              <div><span>TIMESTAMP (UTC)</span><b>{inspected.traceability.timestamp}</b></div>
-              <div><span>SOURCE WORKBOOKS</span><b>{inspected.traceability.workbooks.length} Excel master files</b></div>
+              <div><span>CALCULATION ID</span><b>{inspected.traceability?.calculation_id || '—'}</b></div>
+              <div><span>SCENARIO ID</span><b>{inspected.traceability?.scenario_id || '—'}</b></div>
+              <div><span>TIMESTAMP (UTC)</span><b>{inspected.traceability?.timestamp || '—'}</b></div>
+              <div><span>SOURCE WORKBOOKS</span><b>{inspected.traceability?.workbooks?.length || 0} Excel master files</b></div>
             </div>
+            {inspected.lifecycle_timeline?.length > 0 && (
+              <div style={{ marginTop: 18 }}>
+                <div className="eyebrow" style={{ marginBottom: 8 }}>CHRONOLOGICAL LIFECYCLE TIMELINE (10 STAGES)</div>
+                <div className="timeline-list">
+                  {inspected.lifecycle_timeline.map((st) => (
+                    <div key={st.step} className="timeline-item" style={{ borderLeft: '3px solid #3B8FF3', paddingLeft: 12, marginBottom: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <b>{st.step}. {st.stage} ({st.module})</b>
+                        <span className={`comp-badge ${st.status === 'Calculated' || st.status === 'Quantified' ? 'badge-verified' : st.status === 'Informational' ? 'badge-partial' : 'badge-pending'}`}>{st.status}</span>
+                      </div>
+                      <ul style={{ margin: '6px 0 0', paddingLeft: 16, fontSize: 11, color: '#39445a', lineHeight: 1.55 }}>
+                        {(st.bullets || []).map((b, bi) => (
+                          <li key={bi}><b>{b.label}:</b> {b.value}</li>
+                        ))}
+                        {!st.bullets?.length && (
+                          <>
+                            <li><b>Process:</b> {st.selected_process}</li>
+                            <li><b>Impact:</b> {st.impact === null || st.impact === undefined ? '— (Not quantified)' : `${fmtNum(st.impact)} ${st.unit}`}</li>
+                          </>
+                        )}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </>
         )}
       </section>
@@ -459,8 +489,8 @@ export function ComparatorPage({ apiUrl }) {
           </div>
           <div className="mini-row">
             <div>
-              <b>India-Oriented Pathway ({fmtNum(indiaGwp)} kg CO₂e — +{fmtNum((indiaGwp || 0) - (lowestGwp || 0))} kg CO₂e vs Lowest)</b>
-              <small>Prioritizes domestic Indian extraction, smelting, and manufacturing (Vedanta Al, JSW Steel, Dahej Copper, PCBL/NOCIL/JK Tyre) under current Indian CEA v22.0 grid electricity (0.675 kg CO₂/kWh). Reflects qualitative supply-chain scoring rather than unverified cost data.</small>
+              <b>Best-supported India-oriented pathway ({fmtNum(indiaGwp)} kg CO₂e · +{fmtNum((indiaGwp || 0) - (lowestGwp || 0))} kg CO₂e / +{pathways.india_economy?.india_comparison?.pct_diff_vs_lowest ?? fmtNum(lowestGwp ? (((indiaGwp || 0) - lowestGwp) / lowestGwp) * 100 : 0, 1)}% vs Lowest)</b>
+              <small>Prioritizes domestic Indian extraction, smelting, and manufacturing (Vedanta Al, JSW Steel, Dahej Copper, PCBL/NOCIL/JK Tyre) under current Indian CEA v22.0 grid electricity (0.675 kg CO₂/kWh). {pathways.india_economy?.india_comparison?.domestic_sourcing_share_note || ''} Reflects qualitative supply-chain scoring rather than unverified INR cost data.</small>
             </div>
           </div>
           {(customA || customB) && (
@@ -477,100 +507,167 @@ export function ComparatorPage({ apiUrl }) {
         </div>
       </section>
 
-      {/* Custom Path Configuration Modal */}
-      {editingKey && draftConfig && (
-        <div className="modal-backdrop">
-          <div className="declaration-modal" style={{ width: 'min(680px, 100%)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div>
-                <div className="eyebrow">CONFIGURE CUSTOM PATHWAY</div>
-                <h2 style={{ margin: '4px 0' }}>{editingKey === 'custom_a' ? 'Custom Path A' : 'Custom Path B'}</h2>
+      {/* Preview Pathway Timeline Modal */}
+      <DismissibleModal
+        open={Boolean(detailModalKey && pathways[detailModalKey]?.status === 'calculated')}
+        onClose={() => setDetailModalKey(null)}
+        eyebrow="PREVIEW PATHWAY · CHRONOLOGICAL LIFECYCLE TIMELINE"
+        title={pathways[detailModalKey]?.label}
+        width="min(840px, 100%)"
+        closeOnBackdrop={true}
+      >
+        {detailModalKey && pathways[detailModalKey]?.status === 'calculated' && (
+          <>
+            <p className="modal-intro">
+              Total Cradle-to-Gate: <b>{fmtNum(pathways[detailModalKey].combined?.total_cradle_to_gate_kgco2e)} kg CO₂e</b> · Calculation ID: <code>{pathways[detailModalKey].traceability?.calculation_id || '—'}</code>
+            </p>
+            {pathways[detailModalKey].selection_rationale && (
+              <div className="note-box" style={{ marginBottom: 12 }}>
+                <Info size={16} />
+                <div>
+                  <b>Why Selected:</b> {pathways[detailModalKey].selection_rationale}
+                  {pathways[detailModalKey].economic_rationale && <div style={{ marginTop: 4 }}><b>Economic Methodology:</b> {pathways[detailModalKey].economic_rationale}</div>}
+                </div>
               </div>
-              <button className="icon-btn" onClick={() => setEditingKey(null)}><X size={18} /></button>
+            )}
+            {pathways[detailModalKey].india_comparison && (
+              <div className="note-box warning" style={{ marginBottom: 12 }}>
+                <AlertTriangle size={16} />
+                <div>
+                  <b>India-Oriented Trade-offs:</b> +{fmtNum(pathways[detailModalKey].india_comparison.co2e_diff_vs_lowest_kg)} kg CO₂e (+{pathways[detailModalKey].india_comparison.pct_diff_vs_lowest}% vs Lowest-GWP). {pathways[detailModalKey].india_comparison.import_dependency} {pathways[detailModalKey].india_comparison.economic_indicators?.import_expenditure_and_cost}
+                </div>
+              </div>
+            )}
+            <div className="timeline-list">
+              {(pathways[detailModalKey].lifecycle_timeline || []).map((st) => (
+                <div key={st.step} className="timeline-item" style={{ borderLeft: '3px solid #3B8FF3', paddingLeft: 12, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <b>{st.module} — {st.stage}</b>
+                    <span className={`comp-badge ${st.status === 'Calculated' || st.status === 'Quantified' ? 'badge-verified' : st.status === 'Informational' ? 'badge-partial' : 'badge-pending'}`}>{st.status}</span>
+                  </div>
+                  <ul style={{ margin: '6px 0 0', paddingLeft: 18, fontSize: 12, color: '#39445a', lineHeight: 1.6 }}>
+                    {(st.bullets || []).map((b, bi) => (
+                      <li key={bi}><b>{b.label}:</b> {b.value}</li>
+                    ))}
+                    <li><b>Assumptions &amp; Limitations:</b> {st.assumptions}</li>
+                  </ul>
+                </div>
+              ))}
             </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}>
+              <button type="button" className="btn primary" onClick={() => setDetailModalKey(null)}>Close Preview</button>
+            </div>
+          </>
+        )}
+      </DismissibleModal>
+
+      {/* Custom Path Configuration Modal */}
+      <DismissibleModal
+        open={Boolean(editingKey && draftConfig)}
+        onClose={() => { setEditingKey(null); setDraftDirty(false); }}
+        eyebrow="CONFIGURE CUSTOM PATHWAY"
+        title={editingKey === 'custom_a' ? 'Custom Path A' : 'Custom Path B'}
+        width="min(680px, 100%)"
+        closeOnBackdrop={true}
+        hasUnsavedChanges={draftDirty}
+        confirmMessage="You have unsaved pathway selections. Discard changes and close?"
+      >
+        {editingKey && draftConfig && (
+          <>
             <p className="modal-intro">Select options supported by the Excel research workbooks for each component.</p>
 
             <div className="form-grid" style={{ marginBottom: 16 }}>
               <div className="field">
                 <label>Wheel · Primary Al Source</label>
-                <select value={draftConfig.wheel.primary_source} onChange={(e) => setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, primary_source: e.target.value } })}>
+                <select value={draftConfig.wheel?.primary_source || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, primary_source: e.target.value } }); }}>
                   {(catalog.wheel?.primary_source || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
                 <label>Wheel · Scrap Blend</label>
-                <select value={draftConfig.wheel.scrap_blend} onChange={(e) => setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, scrap_blend: e.target.value } })}>
+                <select value={draftConfig.wheel?.scrap_blend || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, scrap_blend: e.target.value } }); }}>
                   {(catalog.wheel?.scrap_blend || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
-                <label>Wheel · Foundry Grid & EoL</label>
-                <select value={draftConfig.wheel.grid_source} onChange={(e) => setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, grid_source: e.target.value } })}>
+                <label>Wheel · Foundry Grid &amp; EoL</label>
+                <select value={draftConfig.wheel?.grid_source || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, grid_source: e.target.value } }); }}>
                   {(catalog.wheel?.grid_source || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
                 <label>Wheel · EoL Allocation</label>
-                <select value={draftConfig.wheel.eol_method} onChange={(e) => setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, eol_method: e.target.value } })}>
+                <select value={draftConfig.wheel?.eol_method || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, wheel: { ...draftConfig.wheel, eol_method: e.target.value } }); }}>
                   {(catalog.wheel?.eol_method || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
 
               <div className="field">
-                <label>Chassis · Steel Production Route</label>
-                <select value={draftConfig.chassis.steel_route} onChange={(e) => setDraftConfig({ ...draftConfig, chassis: { ...draftConfig.chassis, steel_route: e.target.value } })}>
+                <label>Structural Backbone · Steel Production Route</label>
+                <select value={draftConfig.chassis?.steel_route || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, chassis: { ...draftConfig.chassis, steel_route: e.target.value } }); }}>
                   {(catalog.chassis?.steel_route || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
-                <label>Chassis · Stamping Electricity</label>
-                <select value={draftConfig.chassis.grid_source} onChange={(e) => setDraftConfig({ ...draftConfig, chassis: { ...draftConfig.chassis, grid_source: e.target.value } })}>
+                <label>Structural Backbone · Stamping Electricity</label>
+                <select value={draftConfig.chassis?.grid_source || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, chassis: { ...draftConfig.chassis, grid_source: e.target.value } }); }}>
                   {(catalog.chassis?.grid_source || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
 
               <div className="field">
                 <label>Battery · Lithium Route (38 kWh LFP)</label>
-                <select value={draftConfig.battery.lithium_route} onChange={(e) => setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, lithium_route: e.target.value } })}>
+                <select value={draftConfig.battery?.lithium_route || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, lithium_route: e.target.value } }); }}>
                   {(catalog.battery?.lithium_route || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
                 <label>Battery · Graphite Anode Route</label>
-                <select value={draftConfig.battery.graphite_route} onChange={(e) => setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, graphite_route: e.target.value } })}>
+                <select value={draftConfig.battery?.graphite_route || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, graphite_route: e.target.value } }); }}>
                   {(catalog.battery?.graphite_route || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
                 <label>Battery · Copper Route</label>
-                <select value={draftConfig.battery.copper_route} onChange={(e) => setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, copper_route: e.target.value } })}>
+                <select value={draftConfig.battery?.copper_route || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, copper_route: e.target.value } }); }}>
                   {(catalog.battery?.copper_route || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
               <div className="field">
                 <label>Battery · Cell Assembly Grid</label>
-                <select value={draftConfig.battery.grid_source} onChange={(e) => setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, grid_source: e.target.value } })}>
+                <select value={draftConfig.battery?.grid_source || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, battery: { ...draftConfig.battery, grid_source: e.target.value } }); }}>
                   {(catalog.battery?.grid_source || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
 
               <div className="field full-field">
                 <label>EV Tyres · Supply Chain Pathway (4 × 11.0 kg)</label>
-                <select value={draftConfig.tyres.pathway} onChange={(e) => setDraftConfig({ ...draftConfig, tyres: { pathway: e.target.value } })}>
+                <select value={draftConfig.tyres?.pathway || ''} onChange={(e) => { setDraftDirty(true); setDraftConfig({ ...draftConfig, tyres: { pathway: e.target.value } }); }}>
                   {(catalog.tyres?.pathway || []).map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
                 </select>
               </div>
             </div>
 
             <div style={{ display: 'flex', gap: 10 }}>
-              <button className="btn secondary" style={{ flex: 1 }} onClick={() => setEditingKey(null)}>Cancel</button>
-              <button className="btn primary" style={{ flex: 2 }} onClick={saveCustomPath} disabled={saving}>
-                {saving ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />} Calculate & Add to Comparison
+              <button
+                type="button"
+                className="btn secondary"
+                style={{ flex: 1 }}
+                onClick={() => {
+                  if (draftDirty && !window.confirm('You have unsaved pathway selections. Discard changes and close?')) return;
+                  setEditingKey(null);
+                  setDraftDirty(false);
+                }}
+              >
+                Cancel
+              </button>
+              <button type="button" className="btn primary" style={{ flex: 2 }} onClick={() => { setDraftDirty(false); saveCustomPath(); }} disabled={saving}>
+                {saving ? <RefreshCw size={14} className="spin" /> : <ArrowRight size={14} />} Calculate &amp; Add to Comparison
               </button>
             </div>
-          </div>
-        </div>
-      )}
+          </>
+        )}
+      </DismissibleModal>
     </div>
   );
 }

@@ -1,13 +1,21 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import Depends, FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from pathlib import Path
 from typing import Optional
 import openpyxl, json, re, shutil, uuid, datetime, csv
+from auth import (
+    create_token,
+    get_current_user,
+    hash_password,
+    require_roles,
+    user_store,
+    verify_password,
+)
 from database import db_manager, DatabaseUnavailableError
 from repositories import ExcelLcaRepository, LcaRepository
-from lca_data import load_all_data, build_overview_payload, build_insights, val, wheel_scenario_calcs
+from lca_data import INDIAN_GRID_EF_RECORD, load_all_data, build_overview_payload, build_insights, select_electricity_profile, val, wheel_scenario_calcs
 from lca_engine import build_auto_pathways, calculate_pathway
 
 ROOT = Path(__file__).parent
@@ -65,6 +73,7 @@ def _require_ready():
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_app_data()
+    user_store.initialize_accounts_once()
     yield
     db_manager.close()
 
@@ -79,8 +88,8 @@ class CalcRequest(BaseModel):
     include_transport: bool = False
     distance_km: float = Field(default=0, ge=0)
     transport_ef_kg_per_tkm: float = Field(default=0, ge=0)
-    manufacturing_kwh_per_kg: float = Field(default=0, ge=0)
-    grid_ef_kg_per_kwh: float = Field(default=0.675, ge=0)
+    manufacturing_kwh_per_kg: Optional[float] = Field(default=None, ge=0)
+    grid_ef_kg_per_kwh: Optional[float] = Field(default=None, ge=0)
     scenario: str = 'Baseline'
 
 class WheelCalcRequest(BaseModel):
@@ -93,6 +102,25 @@ class ComparatorCalcRequest(BaseModel):
     pathway_id: str = Field(default='custom_a')
     label: str = Field(default='Custom Path')
     config: dict = Field(default_factory=dict)
+
+
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+class AdminResetPasswordRequest(BaseModel):
+    username: str
+    new_password: str = Field(min_length=8)
+
+
+class RejectReportRequest(BaseModel):
+    reason: str = Field(default='Corrections requested by administrator')
 
 @app.get('/api/health')
 def health():
@@ -140,6 +168,17 @@ def components():
 def insights():
     _require_ready()
     return _STATE['insights']
+
+
+@app.get('/api/electricity-metadata')
+def electricity_metadata():
+    _require_ready()
+    return {
+        'indian_grid_ef': INDIAN_GRID_EF_RECORD,
+        'material_profiles': {
+            m['name']: select_electricity_profile(m) for m in _STATE['materials']
+        },
+    }
 
 @app.get('/api/comparator')
 def comparator():
@@ -200,7 +239,7 @@ def industry():
 @app.post('/api/calculate')
 def calculate(req: CalcRequest):
     _require_ready()
-    material=next((m for m in _STATE['materials'] if m['name']==req.material),None)
+    material=next((m for m in _STATE['materials'] if m['name']==req.material or (req.material=='Aluminium (Wheel)' and m['name']=='Aluminium')),None)
     if not material: raise HTTPException(404,'Material not found in uploaded datasets')
     factor=next((f for f in material['factors'] if f['name']==req.factor_name),None)
     if not factor: raise HTTPException(404,'Emission factor not found. Select a factor from the material dataset.')
@@ -209,16 +248,31 @@ def calculate(req: CalcRequest):
     mass_basis=('/kg' in unit_lower or '/t' in unit_lower or '/tcs' in unit_lower or '/tfs' in unit_lower)
     if not mass_basis or any(bad in unit_lower for bad in ['kwh','vehicle-km','tonne-km','t-km','/km','litre','mj']):
         raise HTTPException(400, f"Selected factor uses unit '{factor.get('unit')}', which is not a direct mass-based material intensity.")
+    elec_profile = select_electricity_profile(material, req.factor_name)
+    resolved_grid_ef = req.grid_ef_kg_per_kwh if req.grid_ef_kg_per_kwh is not None else elec_profile['grid_ef']['value']
+    resolved_kwh = req.manufacturing_kwh_per_kg if req.manufacturing_kwh_per_kg is not None else elec_profile['electricity_kwh_per_kg']
     basis=factor.get('gwp_basis','As reported')
     raw=req.quantity_kg*factor['value']
-    manufacturing=req.quantity_kg*req.manufacturing_kwh_per_kg*req.grid_ef_kg_per_kwh
+    manufacturing=(req.quantity_kg*resolved_kwh*resolved_grid_ef) if resolved_kwh is not None else 0.0
     transport=req.quantity_kg/1000*req.distance_km*req.transport_ef_kg_per_tkm if req.include_transport else 0
     total=raw+manufacturing+transport
     return {
-        'material':req.material,'factor':factor,'quantity_kg':req.quantity_kg,
-        'raw_material_kgco2e':raw,'manufacturing_kgco2e':manufacturing,'transport_kgco2e':transport,
+        'material':material['name'],'factor':factor,'quantity_kg':req.quantity_kg,
+        'raw_material_kgco2e':raw,
+        'manufacturing_kgco2e':manufacturing if resolved_kwh is not None else None,
+        'manufacturing_status':'Calculated' if resolved_kwh is not None else 'Data unavailable (electricity kWh/kg missing in dataset)',
+        'transport_kgco2e':transport,
         'total_kgco2e':total,'intensity_kgco2e_per_kg':total/req.quantity_kg,'scenario':req.scenario,
         'gwp_basis':basis,
+        'electricity_selection':{
+            'grid_ef_kg_per_kwh': resolved_grid_ef,
+            'grid_ef_tier': elec_profile['ef_tier'] if req.grid_ef_kg_per_kwh is None else 'user_override',
+            'grid_ef_source': elec_profile['grid_ef']['source'] if req.grid_ef_kg_per_kwh is None else 'Manual override',
+            'grid_ef_rationale': elec_profile['ef_rationale'],
+            'electricity_kwh_per_kg': resolved_kwh,
+            'electricity_consumption_source': elec_profile['electricity_consumption_source'] if req.manufacturing_kwh_per_kg is None else 'Manual override',
+            'electricity_consumption_gap': elec_profile['electricity_consumption_gap'] if resolved_kwh is None else None,
+        },
         'boundary':factor.get('boundary') or material.get('metadata', {}).get('system_boundary', 'See source'),
         'calculated_at':datetime.datetime.now(datetime.timezone.utc).isoformat(),
         'disclaimer':'Exploratory calculation using the selected source factor and entered activity data. The result retains the selected factor basis; CO2-only and CO2e values are not interchangeable. Optional process inputs must use compatible gas basis, functional unit and boundary before the total is reported as a combined LCA result.'
@@ -248,8 +302,8 @@ def calculate_wheel(req: WheelCalcRequest):
         yield_rate=next((float(r['Value']) for r in eol_rows if 'Remelt Yield' in str(r.get('Parameter name','')) and isinstance(r.get('Value'),(int,float))),0.92)
         module_d=-(calc['mass_kg']*recovery*yield_rate*(primary-secondary)*(1-req.scrap_blend))
     return {
-        'component':'Cast Aluminium Alloy Wheel Rims (4-rim reference vehicle)',
-        'functional_unit':'4 finished A356.2 alloy rims (10.5 kg each) per MG Windsor EV reference vehicle',
+        'component':'Cast Aluminium Alloy Wheel Rims (4-rim provisional reference vehicle)',
+        'functional_unit':'4 finished A356.2 alloy rims (10.5 kg each) per provisional EV reference vehicle',
         'inputs':{'wheel_mass_kg':10.5,'wheel_quantity':4,'total_finished_mass_kg':calc['mass_kg'],
                   'ingot_required_kg':calc['gross_kg'],'scrap_blend_pct':round(req.scrap_blend*100,1),
                   'primary_ef_kgco2e_per_kg':req.primary_ef_kg_per_kg,'grid_ef_kg_per_kwh':req.grid_ef_kg_per_kwh,
@@ -294,28 +348,141 @@ def extract_preview(path: Path, suffix: str):
         return {'type':'extraction_error','message':str(e)}
     return {'type':'preview_unavailable','message':'File stored; preview extraction is not supported for this format.'}
 
+@app.post('/api/auth/login')
+def auth_login(req: LoginRequest):
+    user = user_store.get_user(req.username.strip())
+    if not user or not verify_password(req.password, user.get('password_hash', '')):
+        raise HTTPException(status_code=401, detail='Invalid username or password.')
+    token = create_token(user)
+    user_store.log_audit('USER_LOGIN', user['username'], details=f"Role: {user['role']}")
+    return {
+        'access_token': token,
+        'token_type': 'bearer',
+        'user': {
+            'username': user['username'],
+            'role': user['role'],
+            'display_name': user.get('display_name', user['username']),
+            'org': user.get('org', ''),
+            'must_change_password': bool(user.get('must_change_password', False)),
+        },
+    }
+
+
+@app.get('/api/auth/me')
+def auth_me(user: dict = Depends(get_current_user)):
+    stored = user_store.get_user(user['sub'])
+    if not stored:
+        raise HTTPException(status_code=401, detail='User account not found.')
+    return {
+        'username': stored['username'],
+        'role': stored['role'],
+        'display_name': stored.get('display_name', stored['username']),
+        'org': stored.get('org', ''),
+        'must_change_password': bool(stored.get('must_change_password', False)),
+    }
+
+
+@app.post('/api/auth/change-password')
+def auth_change_password(req: ChangePasswordRequest, user: dict = Depends(get_current_user)):
+    stored = user_store.get_user(user['sub'])
+    if not stored or not verify_password(req.current_password, stored.get('password_hash', '')):
+        raise HTTPException(status_code=400, detail='Current password is incorrect.')
+    stored['password_hash'] = hash_password(req.new_password)
+    stored['must_change_password'] = False
+    stored['updated_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    user_store.upsert_user(stored)
+    user_store.log_audit('PASSWORD_CHANGED', stored['username'])
+    new_token = create_token(stored)
+    return {'status': 'ok', 'message': 'Password updated successfully.', 'access_token': new_token}
+
+
+@app.get('/api/auth/admin/users')
+def admin_list_users(user: dict = Depends(require_roles('Administrator'))):
+    return {'users': user_store.list_users(), 'storage_mode': user_store.storage_mode}
+
+
+@app.get('/api/auth/admin/audit-logs')
+def admin_audit_logs(user: dict = Depends(require_roles('Administrator'))):
+    return {'logs': user_store.get_audit_logs()}
+
+
+@app.post('/api/auth/admin/reset-password')
+def admin_reset_password(req: AdminResetPasswordRequest, user: dict = Depends(require_roles('Administrator'))):
+    target = user_store.get_user(req.username.strip())
+    if not target:
+        raise HTTPException(status_code=404, detail='Target user not found.')
+    target['password_hash'] = hash_password(req.new_password)
+    target['must_change_password'] = True
+    target['updated_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    user_store.upsert_user(target)
+    user_store.log_audit('ADMIN_PASSWORD_RESET', user['sub'], target=target['username'])
+    return {'status': 'ok', 'message': f"Temporary password set for {target['username']}; change required on next login."}
+
+
 @app.get('/api/reports')
-def list_reports():
+def list_reports(user: dict = Depends(get_current_user)):
     queue=DATA/'review_queue'; registry=queue/'review_status.json'
     statuses=json.loads(registry.read_text()) if registry.exists() else {}
     items=[]
     if queue.exists():
         for p in queue.iterdir():
             if p.is_file() and p.name!='review_status.json':
-                items.append({'id':p.name,'filename':p.name.split('_',1)[-1],'status':statuses.get(p.name,'PENDING HUMAN REVIEW')})
+                meta = statuses.get(p.name)
+                if isinstance(meta, str):
+                    meta = {'status': meta, 'uploaded_by': 'legacy'}
+                elif not isinstance(meta, dict):
+                    meta = {'status': 'PENDING HUMAN REVIEW', 'uploaded_by': 'unknown'}
+                st = meta.get('status', 'PENDING HUMAN REVIEW')
+                if user.get('role') == 'Government' and 'APPROVED' not in st:
+                    continue
+                items.append({
+                    'id': p.name,
+                    'filename': p.name.split('_',1)[-1],
+                    'status': st,
+                    'uploaded_by': meta.get('uploaded_by', 'unknown'),
+                    'uploaded_role': meta.get('uploaded_role', ''),
+                    'review_note': meta.get('review_note', ''),
+                })
     return items
 
 @app.post('/api/reports/{report_id}/approve')
-def approve_report(report_id: str):
+def approve_report(report_id: str, user: dict = Depends(require_roles('Administrator'))):
     queue=DATA/'review_queue'; path=queue/report_id
     if not path.exists() or not path.is_file(): raise HTTPException(404,'Report not found')
     registry=queue/'review_status.json'; statuses=json.loads(registry.read_text()) if registry.exists() else {}
-    statuses[report_id]='REVIEWED / APPROVED FOR MANUAL DATA INTEGRATION'
+    prev = statuses.get(report_id, {})
+    if isinstance(prev, str): prev = {'status': prev}
+    prev['status'] = 'REVIEWED / APPROVED FOR MANUAL DATA INTEGRATION'
+    prev['reviewed_by'] = user['sub']
+    prev['reviewed_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    statuses[report_id] = prev
     registry.write_text(json.dumps(statuses,indent=2))
-    return {'id':report_id,'status':statuses[report_id],'message':'Review status recorded. Core material datasets were not modified.'}
+    user_store.log_audit('REPORT_APPROVED', user['sub'], target=report_id)
+    return {'id':report_id,'status':prev['status'],'message':'Review status recorded by Administrator. Core material datasets were not modified.'}
+
+
+@app.post('/api/reports/{report_id}/reject')
+def reject_report(report_id: str, req: RejectReportRequest, user: dict = Depends(require_roles('Administrator'))):
+    queue=DATA/'review_queue'; path=queue/report_id
+    if not path.exists() or not path.is_file(): raise HTTPException(404,'Report not found')
+    registry=queue/'review_status.json'; statuses=json.loads(registry.read_text()) if registry.exists() else {}
+    prev = statuses.get(report_id, {})
+    if isinstance(prev, str): prev = {'status': prev}
+    prev['status'] = 'REJECTED / CORRECTIONS REQUESTED'
+    prev['review_note'] = req.reason
+    prev['reviewed_by'] = user['sub']
+    prev['reviewed_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    statuses[report_id] = prev
+    registry.write_text(json.dumps(statuses,indent=2))
+    user_store.log_audit('REPORT_REJECTED', user['sub'], target=report_id, details=req.reason)
+    return {'id':report_id,'status':prev['status'],'message':'Submission rejected / corrections requested.'}
+
 
 @app.post('/api/reports/upload')
-async def upload_report(file: UploadFile = File(...)):
+async def upload_report(
+    file: UploadFile = File(...),
+    user: dict = Depends(require_roles('Company', 'Academic Researcher', 'Administrator')),
+):
 
     allowed={'.pdf','.docx','.xlsx','.xls','.csv','.txt','.md'}
     suffix=Path(file.filename).suffix.lower()
@@ -324,5 +491,14 @@ async def upload_report(file: UploadFile = File(...)):
     safe=f"{uuid.uuid4().hex[:8]}_{Path(file.filename).name}"
     out=dest/safe
     with out.open('wb') as f: shutil.copyfileobj(file.file,f)
+    registry=dest/'review_status.json'; statuses=json.loads(registry.read_text()) if registry.exists() else {}
+    statuses[safe] = {
+        'status': 'UPLOADED — PENDING HUMAN REVIEW',
+        'uploaded_by': user['sub'],
+        'uploaded_role': user['role'],
+        'uploaded_at': datetime.datetime.now(datetime.timezone.utc).isoformat(),
+    }
+    registry.write_text(json.dumps(statuses,indent=2))
+    user_store.log_audit('REPORT_UPLOADED', user['sub'], target=safe, details=file.filename)
     preview=extract_preview(out,suffix)
     return {'id':safe,'filename':file.filename,'status':'UPLOADED — PENDING HUMAN REVIEW','message':'File stored in review queue. Extracted preview requires human verification; no dataset values have been changed automatically.','preview':preview}
